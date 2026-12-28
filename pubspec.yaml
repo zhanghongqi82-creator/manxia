@@ -1,0 +1,36 @@
+name: comic_reader
+description: "本地漫画阅读器"
+publish_to: 'none'
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.13.5
+
+# 版本全部锁定，不自动升级
+dependencies:
+  flutter:
+    sdk: flutter
+  charset: 2.0.1
+  ffi: 2.2.0
+  koni_archive: 0.9.0
+  # 这三个只在编译时用，用来编译 native/ 里的解压代码
+  code_assets: 1.2.1
+  hooks: 2.0.2
+  native_toolchain_c: 0.19.2
+  liquid_glass_widgets: 1.33.0
+  path_provider: 2.1.7
+  drift: 2.36.0
+  flutter_riverpod: 3.5.0
+  wakelock_plus: 1.8.2
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  drift_dev: 2.36.0
+  build_runner: 2.17.2
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/licenses/
