@@ -8,14 +8,54 @@
 
 ## 功能
 
-- 漫画：ZIP/CBZ、RAR/CBR、7Z/CB7；小说：TXT、EPUB
-- 一个压缩包就是一部，按文件夹自动分章节；每一话单独打包、再装进一个大包的也能看
-- 上下滚动和左右翻页，自动判断，也能自己切换
-- 书架：搜索、排序、筛选、改名、换封面
-- 目录、书签、阅读进度；书架可以备份和恢复（备份里不含漫画文件）
-- 小说自动识别常见中文编码和章节
+截图来自 iPhone 模拟器。里面的漫画是为这份说明画的示例，小说是《西游记》。App 里不带任何书。
 
-RAR 和 7Z 在导入时转成 App 自己的格式，比 ZIP 慢一些，转完后翻页一样快。
+### 书架和导入
+
+<table>
+<tr>
+<td width="33%"><img src="docs/images/shelf.webp" alt="书架，六本书，封面下面有进度条"></td>
+<td width="33%"><img src="docs/images/converting.webp" alt="正在转换 7Z，进度 62%，另一本在排队"></td>
+<td width="33%"><img src="docs/images/import-result.webp" alt="导入结果，列出三个没有导入的文件和原因"></td>
+</tr>
+<tr>
+<td valign="top"><b>书架</b><br>漫画和小说放在一起，最近看的在最前面，封面下面能看到进度。长按一本可以改名、换封面或移除；书多了会出现搜索和排序。</td>
+<td valign="top"><b>导入</b><br>可以一次选多个文件。RAR 和 7Z 会先转成 App 自己的格式，比 ZIP 慢一些，转完后翻页一样快。点 × 能取消，等的时候可以先看别的书。</td>
+<td valign="top"><b>导入结果</b><br>没导入成功的会逐个写明原因，比如有密码、分卷、文件损坏。</td>
+</tr>
+</table>
+
+- 漫画：ZIP/CBZ、RAR/CBR、7Z/CB7
+- 小说：TXT、EPUB
+- 一个压缩包就是一部，按文件夹自动分章节；每一话单独打包、再装进一个大包的也能看
+
+### 看漫画
+
+<table>
+<tr>
+<td width="33%"><img src="docs/images/scroll.webp" alt="上下滚动看长条漫画，两章接在一起"></td>
+<td width="33%"><img src="docs/images/paged.webp" alt="左右翻页看分格漫画，下面是进度条和菜单"></td>
+<td width="33%"><img src="docs/images/chapters.webp" alt="目录面板，第 3 话标着正在看"></td>
+</tr>
+<tr>
+<td valign="top"><b>上下滚动</b><br>适合长条漫画，看完一章自动接上下一章。</td>
+<td valign="top"><b>左右翻页</b><br>适合一页一页的漫画。第一次打开时按图片长短自动选阅读方式，也能随时切换。双指或双击可以放大，Android 上还能用音量键翻页。</td>
+<td valign="top"><b>目录和书签</b><br>随时跳到别的章节，可以倒序；看到哪一页会自动记住。</td>
+</tr>
+</table>
+
+### 看小说
+
+<table>
+<tr>
+<td width="33%"><img src="docs/images/novel.webp" alt="米黄色背景的小说页面，下面是文字设置面板"></td>
+<td valign="top"><b>文字设置</b><br>字号、行距、四种背景，左右翻页或上下滚动。<br><br><b>TXT</b><br>自动识别常见的中文编码和章节；认错了可以自己选编码。<br><br><b>EPUB</b><br>按书里的目录分章，能看插图，点插图可以全屏放大。</td>
+</tr>
+</table>
+
+### 备份
+
+在“设置 → 备份书架”把书名、进度、书签和自己换的封面存成一个文件，换手机后再恢复。备份里**不含**漫画和小说文件，恢复后要重新导入。
 
 ## 不支持
 
