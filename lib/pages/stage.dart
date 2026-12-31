@@ -336,7 +336,9 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
                 left: 0,
                 right: 0,
                 top: top - 240 * k * Monster.grip,
-                child: Center(child: Monster(_monster, width: 240 * k, key: _monsterKey)),
+                child: Center(
+                  child: Monster(_monster, width: 240 * k, key: _monsterKey),
+                ),
               ),
               Positioned(
                 left: 24,
@@ -396,12 +398,15 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
   }
 }
 
-Widget _line(String text) => Text(
-  text,
-  maxLines: 1,
-  overflow: TextOverflow.ellipsis,
-  textScaler: TextScaler.noScaling,
-  style: AppText.smallMedium.copyWith(color: Colors.white),
+/// 书名下面的进度，跟着系统字号变大；舞台高度固定，最多 1.5 倍。
+Widget _line(String text) => MediaQuery.withClampedTextScaling(
+  maxScaleFactor: 1.5,
+  child: Text(
+    text,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: AppText.smallMedium.copyWith(color: Colors.white),
+  ),
 );
 
 String _doing(ImportTask t) => t.progress == null ? '等待导入' : (t.converting ? '正在转换' : '正在导入');
@@ -425,7 +430,9 @@ class _ImportBook extends StatelessWidget {
       top: dy,
       right: -dx,
       bottom: -dy,
-      child: DecoratedBox(decoration: BoxDecoration(color: color, borderRadius: _radius)),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: color, borderRadius: _radius),
+      ),
     );
     const number = TextStyle(
       fontSize: 112,
@@ -504,7 +511,12 @@ class _ImportBook extends StatelessWidget {
             alignment: Alignment.center,
             transform: Matrix4.identity()
               ..setEntry(3, 2, -1 / 1100)
-              ..translateByDouble(-place(at.value), (_Metrics.height - _size.height) / -2 + a.abs() * 12, -a.abs() * 90, 1)
+              ..translateByDouble(
+                -place(at.value),
+                (_Metrics.height - _size.height) / -2 + a.abs() * 12,
+                -a.abs() * 90,
+                1,
+              )
               ..rotateY(-a * pi / 6),
             child: child,
           ),
@@ -558,7 +570,10 @@ class StageBook extends StatelessWidget {
           ..setEntry(3, 2, -1 / 1100)
           ..translateByDouble(
             place == null ? offset * _Metrics.gap : place!(index + 0.0) - place!(at.value),
-            a.abs() * 12, -a.abs() * 90, 1)
+            a.abs() * 12,
+            -a.abs() * 90,
+            1,
+          )
           ..rotateY(angle);
         Matrix4 part(double x, double z, double turn) => base.clone()
           ..translateByDouble(x, 0, z, 1)
@@ -569,41 +584,41 @@ class StageBook extends StatelessWidget {
         return Visibility.maintain(
           visible: !hidden,
           child: SizedBox.expand(
-          child: Stack(
-            alignment: Alignment.center,
-            clipBehavior: Clip.none,
-            children: [
-              Transform(
-                alignment: Alignment.center,
-                transform: part(0, -depth / 2, 0)..translateByDouble(0, 126, 0, 1),
-                child: const IgnorePointer(child: _Shadow()),
-              ),
-              // 只画朝着我们的那一侧
-              if (offset < -.02)
+            child: Stack(
+              alignment: Alignment.center,
+              clipBehavior: Clip.none,
+              children: [
                 Transform(
                   alignment: Alignment.center,
-                  transform: part(-half, 0, -pi / 2),
-                  child: SizedBox(width: depth, height: _Metrics.height, child: spine),
+                  transform: part(0, -depth / 2, 0)..translateByDouble(0, 126, 0, 1),
+                  child: const IgnorePointer(child: _Shadow()),
                 ),
-              if (offset > .02)
+                // 只画朝着我们的那一侧
+                if (offset < -.02)
+                  Transform(
+                    alignment: Alignment.center,
+                    transform: part(-half, 0, -pi / 2),
+                    child: SizedBox(width: depth, height: _Metrics.height, child: spine),
+                  ),
+                if (offset > .02)
+                  Transform(
+                    alignment: Alignment.center,
+                    transform: part(half - 3, 0, pi / 2),
+                    child: const SizedBox(width: depth, height: _Metrics.height - 6, child: _PageEdge()),
+                  ),
+                // 正对着我们时，右边也露一点书页
                 Transform(
                   alignment: Alignment.center,
-                  transform: part(half - 3, 0, pi / 2),
-                  child: const SizedBox(width: depth, height: _Metrics.height - 6, child: _PageEdge()),
+                  transform: part(5, depth / 2, 0),
+                  child: const SizedBox(width: _Metrics.width, height: _Metrics.height - 6, child: _PageEdge()),
                 ),
-              // 正对着我们时，右边也露一点书页
-              Transform(
-                alignment: Alignment.center,
-                transform: part(5, depth / 2, 0),
-                child: const SizedBox(width: _Metrics.width, height: _Metrics.height - 6, child: _PageEdge()),
-              ),
-              Transform(
-                alignment: Alignment.center,
-                transform: part(0, depth / 2, 0),
-                child: SizedBox(width: _Metrics.width, height: _Metrics.height, child: front),
-              ),
-            ],
-          ),
+                Transform(
+                  alignment: Alignment.center,
+                  transform: part(0, depth / 2, 0),
+                  child: SizedBox(width: _Metrics.width, height: _Metrics.height, child: front),
+                ),
+              ],
+            ),
           ),
         );
       },
@@ -657,7 +672,9 @@ class SmallBook extends StatelessWidget {
       top: y * pages,
       right: (4 - x) * pages,
       bottom: -y * pages,
-      child: DecoratedBox(decoration: BoxDecoration(color: color, borderRadius: _radius, boxShadow: shadow)),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: color, borderRadius: _radius, boxShadow: shadow),
+      ),
     );
     return Stack(
       clipBehavior: Clip.none,
@@ -667,7 +684,9 @@ class SmallBook extends StatelessWidget {
           BoxShadow(color: Color(0x33140533), offset: Offset(0, 4), blurRadius: 6),
         ]),
         sheet(6, 2, const Color(0xFFF2EBDB)),
-        Positioned.fill(child: BookFront(radius: _radius, child: child)),
+        Positioned.fill(
+          child: BookFront(radius: _radius, child: child),
+        ),
       ],
     );
   }

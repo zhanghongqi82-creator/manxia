@@ -155,7 +155,14 @@ double slotOf(int page, int pages, int slots) => pages < 2 ? 0 : page * (min(pag
 /// 阅读菜单里的进度（12-07、12-08）：当前页放大，眼睛骑在上面，拖动时上方弹出那一页。
 /// 只管当前这一章；拖动时不换页，松手才跳。
 class ThumbStrip extends StatefulWidget {
-  const ThumbStrip({required this.loader, required this.page, required this.onTouch, required this.onSeek, required this.onDragging, super.key});
+  const ThumbStrip({
+    required this.loader,
+    required this.page,
+    required this.onTouch,
+    required this.onSeek,
+    required this.onDragging,
+    super.key,
+  });
   final ThumbLoader loader;
   final int page;
   final VoidCallback onTouch;
@@ -175,6 +182,9 @@ class _ThumbStripState extends State<ThumbStrip> with TickerProviderStateMixin {
   late final _popIn = AnimationController(vsync: this, duration: const Duration(milliseconds: 240));
   final _popup = OverlayPortalController(), _link = LayerLink();
   int? _drag;
+
+  /// 手指在条上的位置，从 0 到 1。格子和眼睛跟着它连续移动，不是一页一页跳。
+  var _finger = 0.0;
   var _lastX = 0.0;
 
   /// 预览的宽度，和它离缩略图条多远。
@@ -183,6 +193,12 @@ class _ThumbStripState extends State<ThumbStrip> with TickerProviderStateMixin {
 
   int get _pages => widget.loader.pages;
   int get _shown => _drag ?? widget.page.clamp(0, _pages - 1);
+
+  /// 放大的是第几格；停着时正好在当前页那一格上。
+  double get _at {
+    final n = min(_pages, ThumbStrip.slots);
+    return _drag == null ? slotOf(_shown, _pages, n).roundToDouble() : _finger * (n - 1);
+  }
 
   @override
   void initState() {
@@ -217,11 +233,16 @@ class _ThumbStripState extends State<ThumbStrip> with TickerProviderStateMixin {
   }
 
   void _move(double x, double width) {
-    final page = ((x / width).clamp(0, 1) * (_pages - 1)).round();
+    final finger = (x / width).clamp(0.0, 1.0), page = (finger * (_pages - 1)).round();
     if ((x - _lastX).abs() > 1) _eyes.lookAt(Offset(x > _lastX ? .8 : -.8, -.35));
     _lastX = x;
-    if (page == _drag) return;
-    setState(() => _drag = page);
+    if (page == _drag && finger == _finger) return;
+    final changed = page != _drag;
+    setState(() {
+      _drag = page;
+      _finger = finger;
+    });
+    if (!changed) return;
     widget.loader.focus(page);
     _want();
   }
@@ -291,7 +312,7 @@ class _ThumbStripState extends State<ThumbStrip> with TickerProviderStateMixin {
                 child: RepaintBoundary(
                   child: CustomPaint(
                     size: Size(width, ThumbStrip.height),
-                    painter: _StripPainter(widget.loader, _eyes, _shown),
+                    painter: _StripPainter(widget.loader, _eyes, _shown, _at),
                   ),
                 ),
               ),
@@ -304,8 +325,7 @@ class _ThumbStripState extends State<ThumbStrip> with TickerProviderStateMixin {
 
   Widget _bubble(double width) {
     final w = _wide, h = w * ThumbLoader.aspect;
-    final n = min(_pages, ThumbStrip.slots);
-    final x = stripLayout(slotOf(_shown, _pages, n), n, width).center;
+    final x = stripLayout(_at, min(_pages, ThumbStrip.slots), width).center;
     return IgnorePointer(
       child: Stack(
         children: [
@@ -371,25 +391,29 @@ StripLayout stripLayout(double at, int n, double width) {
   final k = min(1.25, (width - gap * (n - 1)) / raw.fold(0.0, (a, b) => a + b));
   final widths = [for (final w in raw) w * k];
   final used = widths.fold(0.0, (a, b) => a + b) + gap * (n - 1);
-  var x = (width - used) / 2, center = width / 2;
-  for (var i = 0; i < n; i++) {
-    if (i == at.round()) center = x + widths[i] / 2;
-    x += widths[i] + gap;
+  final centers = <double>[];
+  var x = (width - used) / 2;
+  for (final w in widths) {
+    centers.add(x + w / 2);
+    x += w + gap;
   }
-  return (widths: widths, center: center);
+  if (n == 0) return (widths: widths, center: width / 2);
+  final left = at.floor().clamp(0, n - 1), right = at.ceil().clamp(0, n - 1);
+  return (widths: widths, center: centers[left] + (centers[right] - centers[left]) * (at - left));
 }
 
 class _StripPainter extends CustomPainter {
-  _StripPainter(this.loader, this.eyes, this.page) : super(repaint: Listenable.merge([loader, eyes]));
+  _StripPainter(this.loader, this.eyes, this.page, this.at) : super(repaint: Listenable.merge([loader, eyes]));
   final ThumbLoader loader;
   final MonsterController eyes;
   final int page;
+  final double at;
 
   @override
   void paint(Canvas canvas, Size size) {
     final pages = stripPages(page, loader.pages, ThumbStrip.slots), n = pages.length;
     if (n == 0) return;
-    final at = slotOf(page, loader.pages, n), now = at.round();
+    final now = slotOf(page, loader.pages, n).round();
     final (:widths, :center) = stripLayout(at, n, size.width);
     var x = (size.width - widths.fold(0.0, (a, b) => a + b) - 2 * (n - 1)) / 2;
     var top = 0.0;
@@ -426,5 +450,5 @@ class _StripPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_StripPainter old) => old.loader != loader || old.page != page;
+  bool shouldRepaint(_StripPainter old) => old.loader != loader || old.page != page || old.at != at;
 }

@@ -66,6 +66,15 @@ void main() {
     expect([stripPages(200, 400, 16).first, stripPages(200, 400, 16).last], [0, 399]);
   });
 
+  test('缩略图条：手指连续移动时，中心也连续往右，不一格一格跳', () {
+    var last = stripLayout(0, 16, 330).center;
+    for (var at = .05; at <= 15; at += .05) {
+      final now = stripLayout(at, 16, 330).center;
+      expect(now - last, inInclusiveRange(0, 4), reason: '$at');
+      last = now;
+    }
+  });
+
   test('缩略图条：不超出宽度，当前页的中心在条内', () {
     for (final (page, pages) in [(0, 2), (1, 2), (0, 16), (15, 16), (399, 400), (123, 400)]) {
       final n = pages < 16 ? pages : 16;
