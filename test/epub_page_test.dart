@@ -19,7 +19,7 @@ void main() {
   testWidgets('按目录打开，点注释号出面板，点插图看大图，回来还在原处', (t) async {
     final r = await start(t);
     await r.open(chapter: 4);
-    expect(r.text, contains('第二回 山下遗踪\n湖边绝调'));
+    expect(r.text, contains('第二回\n山下遗踪\n湖边绝调'));
     expect(r.text, contains('这是一段粗体和斜体'));
     await r.settle(30);
     final at = (await r.stored()).page;
@@ -36,6 +36,8 @@ void main() {
     await t.tap(get());
     await r.settle(8);
     expect(find.byType(NovelImagePage), findsOneWidget);
+    // 手机是浅色时，看大图也是黑底白图标
+    expect(Theme.of(t.element(find.byTooltip('关闭'))).brightness, Brightness.dark);
     final image = find.descendant(of: find.byType(NovelImagePage), matching: find.byType(Image));
     expect(t.getRect(image), const Rect.fromLTWH(0, 292, 390, 260));
     // 双击放大到 2 倍
@@ -56,11 +58,11 @@ void main() {
     await r.open();
     await r.settle(30);
     final seen = StringBuffer();
-    for (var i = 0; i < 40 && find.text('已看完').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 40 && find.text('看完了').evaluate().isEmpty; i++) {
       seen.write(r.text);
       await r.tap(right);
     }
-    expect(find.text('已看完'), findsOneWidget);
+    expect(find.text('看完了'), findsOneWidget);
     for (var c = 0; c < 4; c++) {
       for (var i = 0; i < 12; i++) {
         expect('$seen', contains('第$c处第$i段'));

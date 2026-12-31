@@ -3,13 +3,12 @@ import 'dart:math';
 
 import 'package:comic_reader/data/db.dart';
 import 'package:comic_reader/data/library.dart';
-import 'package:comic_reader/pages/reader/comic_menu.dart';
+import 'package:comic_reader/pages/reader/reader_menu.dart';
 import 'package:comic_reader/pages/reader/page_parts.dart';
 import 'package:comic_reader/pages/reader/reader_page.dart';
 import 'package:comic_reader/pages/reader/scroll_view.dart';
 import 'package:comic_reader/pages/reader/thumb_strip.dart';
 import 'package:comic_reader/platform/screen.dart';
-import 'package:comic_reader/ui/glass.dart';
 import 'package:comic_reader/ui/tokens.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -79,7 +78,6 @@ class Reader {
       child: MaterialApp(
         theme: appTheme(),
         // 放在最外层，弹出的面板也用实色
-        builder: (_, child) => GlassLevelScope(level: GlassLevel.solid, child: child!),
         home: ReaderPage(book),
       ),
     ));

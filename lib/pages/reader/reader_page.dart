@@ -28,7 +28,8 @@ import 'zoom.dart';
 
 /// iOS 从左边缘右滑优先当作翻页，用返回按钮退出。
 class ReaderRoute extends MaterialPageRoute<String> {
-  ReaderRoute(Book book, {int? chapter}) : super(
+  ReaderRoute(Book book, {int? chapter})
+    : super(
         builder: (_) => DarkScope(
           child: book.novel ? NovelPage(book, chapter: chapter) : ReaderPage(book, chapter: chapter),
         ),
@@ -317,8 +318,11 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     }
   }
 
-  void _toast(String text) =>
-      showToast(context, text, bottom: menu ? ComicMenu.height + 24 + readerMenuBottom(MediaQuery.viewPaddingOf(context).bottom) : 56);
+  void _toast(String text) => showToast(
+    context,
+    text,
+    bottom: menu ? ComicMenu.height + 24 + readerMenuBottom(MediaQuery.viewPaddingOf(context).bottom) : 56,
+  );
 
   Future<void> _turn(int step) async {
     // 点得很快时，上一次还没翻完就被这次按下打断，仍从它的目标接着数
@@ -432,10 +436,8 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     });
   }
 
-  Widget _finishedPage(PageMap map) => FinishedPage(
-    title: book.title,
-    count: map.chapters.length > 1 ? '${map.chapters.length} 章' : '${map.length} 页',
-  );
+  Widget _finishedPage(PageMap map) =>
+      FinishedPage(title: book.title, count: map.chapters.length > 1 ? '${map.chapters.length} 章' : '${map.length} 页');
 
   Widget _content(PageMap map) {
     if (_scroll) {
@@ -516,13 +518,11 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
             onSeek: (p) => _jump(map!.indexOf(_position.$1, p)),
             onChapter: (c) => _jump(map!.indexOf(c, 0)),
             onChapters: _openChapters,
-            bookmarked: map != null && bookmarks.any((k) => (k.chapter, k.page) == _position),
-            onBookmark: _toggleBookmark,
             onMode: _switchMode,
-            brightness: shownBrightness,
-            followPhone: followPhone,
-            onBrightnessOpen: readPhoneBrightness,
-            onBrightness: setBrightness,
+            controls: menuControls(
+              bookmarked: map != null && bookmarks.any((k) => (k.chapter, k.page) == _position),
+              onBookmark: _toggleBookmark,
+            ),
           ),
         ],
       ),
@@ -546,7 +546,13 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
 
 /// 左右翻页时的一页：正常、加载中、打不开。
 class _ComicPage extends StatelessWidget {
-  const _ComicPage({required this.image, required this.aspect, required this.failedAgain, required this.onReload, required this.preview});
+  const _ComicPage({
+    required this.image,
+    required this.aspect,
+    required this.failedAgain,
+    required this.onReload,
+    required this.preview,
+  });
   final Future<ui.Image> image;
 
   /// 还没读好时先垫一张小图，跳页才不会黑一下。

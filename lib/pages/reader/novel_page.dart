@@ -16,10 +16,11 @@ import '../../novel/epub_text.dart';
 import '../../novel/novel_file.dart';
 import '../../novel/novel_layout.dart';
 import '../../ui/controls.dart';
-import '../../ui/glass.dart';
 import '../../ui/tokens.dart';
+import '../open_book.dart';
 import 'chapter_panel.dart';
 import 'novel_image.dart';
+import 'novel_menu.dart';
 import 'novel_panels.dart';
 import 'page_parts.dart';
 import 'reader_device.dart';
@@ -29,7 +30,7 @@ List<ChapterInfo> novelChapters(NovelIndex index) => [
   for (final c in index.chapters) ChapterInfo(title: c.title, pages: const [], level: c.level),
 ];
 
-/// 小说阅读器，Figma 10-04 至 10-11。打不开时带着原因返回书架。
+/// 小说阅读器，Figma 12-33 至 12-44。打不开时带着原因返回书架。
 class NovelPage extends ConsumerStatefulWidget {
   const NovelPage(this.book, {this.chapter, super.key});
   final Book book;
@@ -100,6 +101,7 @@ class _View {
 
   /// 还没排好时返回空。
   _Item? at(int i) => i >= 0 ? ahead.elementAtOrNull(i) : behind.elementAtOrNull(-i - 1);
+
   /// 左右翻页时最前面是第几页。
   int get first => origin - behind.length - (atStart ? 0 : 1);
   int get missingAhead => _next;
@@ -358,7 +360,14 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
   void _readScroll() {
     final scroller = _view?.scroller;
     if (scroller == null || !scroller.hasClients || _atEnd) return;
-    if (_positionAt(scroller.position.pixels + _pageTop) case final p?) _position = p;
+    final view = _view!, y = scroller.position.pixels + _pageTop;
+    if (_positionAt(y) case final p?) {
+      _position = p;
+    } else if (view.atEnd && y >= view.aheadTop.last && view.ahead.isNotEmpty) {
+      // 一下划到“看完了”，算停在最后一块
+      final last = view.ahead.last;
+      _position = view.pages.shapes[last.part]!.starts[last.slice];
+    }
   }
 
   /// 上下滚动时，离起点 [y] 处的那一行在文件里的位置；还没排好时是空的。
@@ -401,11 +410,7 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
   BookmarkLabel _describe(Bookmark k) {
     final index = _index!, c = index.chapters[index.parts[index.partAt(k.page)].chapter];
     final percent = ((k.page - c.start) * 100 ~/ max(1, c.end - c.start)).clamp(0, 100);
-    return (
-      title: c.title,
-      place: index.single ? '$percent%' : '本章 $percent%',
-      text: _file!.excerpt(index, k.page),
-    );
+    return (title: c.title, place: '$percent%', text: _file!.excerpt(index, k.page));
   }
 
   bool _onScroll(ScrollNotification n) {
@@ -457,13 +462,7 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
   Future<void> _openChapters() async {
     final now = _part.chapter;
     final picked = await withPanel(
-      () => showContents(
-        context,
-        book: book.id,
-        chapters: novelChapters(_index!),
-        current: now,
-        describe: _describe,
-      ),
+      () => showContents(context, book: book.id, chapters: novelChapters(_index!), current: now, describe: _describe),
     );
     if (!mounted) return;
     if (picked?.bookmark case final k?) return _jump(k.page);
@@ -510,11 +509,8 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
 
   // ---- EPUB 的插图和注释 ----
 
-  ImageProvider _image(BookPicture p, double width) => BookImageProvider(
-    _file! as EpubBook,
-    p.path,
-    (width * MediaQuery.devicePixelRatioOf(context)).ceil(),
-  );
+  ImageProvider _image(BookPicture p, double width) =>
+      BookImageProvider(_file! as EpubBook, p.path, (width * MediaQuery.devicePixelRatioOf(context)).ceil());
 
   Future<void> _openPicture(BookPicture p) async {
     if (_wasMoving) return;
@@ -555,7 +551,7 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
   }
 
   Widget _missing(int part) {
-    final pages = _view!.pages, light = pages.style.paper.light;
+    final pages = _view!.pages;
     if (pages.failed.contains(part)) {
       return BrokenPage(
         failedAgain: false,
@@ -568,9 +564,13 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_load(pages, part));
     });
-    return Delayed(
-      child: Center(child: LoadingIcon(color: light ? pages.style.paper.text : AppColors.textSecondary)),
-    );
+    return const Delayed(child: Center(child: LoadingEyes()));
+  }
+
+  /// 浅色纸上按钮和字也用浅色那一套。
+  Widget _end(NovelPaper paper) {
+    final page = FinishedPage(title: book.title, count: _index!.single ? null : '${_index!.chapters.length} 章');
+    return paper.light ? Theme(data: appTheme(Brightness.light), child: page) : page;
   }
 
   /// 一页；离远了被放掉的，再排一次。
@@ -580,7 +580,11 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
         ? _missing(item.part)
         : Padding(
             padding: const EdgeInsets.symmetric(horizontal: AppSpace.xxl),
-            child: NovelSliceView(s, image: _file is EpubBook ? _image : null, taps: (link: _follow, picture: _openPicture)),
+            child: NovelSliceView(
+              s,
+              image: _file is EpubBook ? _image : null,
+              taps: (link: _follow, picture: _openPicture),
+            ),
           );
   }
 
@@ -594,7 +598,7 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
       final d = i - _View.origin;
       final item = view.at(d);
       if (item == null) {
-        if (d >= 0 && view.atEnd) return FinishedPart(color: view.pages.style.paper.text);
+        if (d >= 0 && view.atEnd) return _end(view.pages.style.paper);
         return _missing(d >= 0 ? view.missingAhead : view.missingBehind);
       }
       return Padding(
@@ -608,7 +612,7 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
     double? extent(int i, List<_Item> items, List<double> tops, bool done, SliverLayoutDimensions d) {
       if (i < items.length) return tops[i + 1] - tops[i];
       if (i > items.length || (done && identical(items, view.behind))) return null;
-      return done ? 240 + _bottom : d.viewportMainAxisExtent;
+      return d.viewportMainAxisExtent; // “看完了”也占一整屏
     }
 
     return NotificationListener(
@@ -622,8 +626,7 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
           SliverVariedExtentList.builder(
             itemCount: view.behind.length + (view.atStart ? 0 : 1),
             itemExtentBuilder: (i, d) => extent(i, view.behind, view.behindTop, view.atStart, d),
-            itemBuilder: (_, i) =>
-                i < view.behind.length ? _slice(view.behind[i]) : _missing(view.missingBehind),
+            itemBuilder: (_, i) => i < view.behind.length ? _slice(view.behind[i]) : _missing(view.missingBehind),
           ),
           SliverVariedExtentList.builder(
             key: view.center,
@@ -632,7 +635,7 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
             itemBuilder: (_, i) => i < view.ahead.length
                 ? _slice(view.ahead[i])
                 : view.atEnd
-                ? FinishedPart(color: view.pages.style.paper.text)
+                ? _end(view.pages.style.paper)
                 : _missing(view.missingAhead),
           ),
         ],
@@ -668,7 +671,6 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
       chapter: chapter.title,
       single: index.single,
       scroll: _style.scroll,
-      novel: true,
       percent: percent,
       page:
           _dragging ??
@@ -725,39 +727,29 @@ class _NovelPageState extends ConsumerState<NovelPage> with ReaderDevice {
               children: [
                 Positioned.fill(
                   child: view == null
-                      ? const Delayed(
-                          child: Center(
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                LoadingIcon(),
-                                SizedBox(height: AppSpace.m),
-                                Text('正在打开', style: AppText.body),
-                              ],
-                            ),
-                          ),
-                        )
+                      ? OpeningBook(cover: context.openBook?.cover ?? NovelCover(book.title))
                       : _content(view),
                 ),
                 Positioned.fill(
-                  child: ReaderMenu(
-                    visible: menu,
+                  child: NovelMenu(
+                    visible: menu && view != null,
                     title: widget.book.title,
                     info: view == null ? null : _info(),
-                    tone: paper.light ? GlassTone.light : GlassTone.dark,
-                    shade: paper.light ? paper.background : Colors.black,
+                    skin: switch (paper) {
+                      NovelPaper.cream => MenuSkin.cream,
+                      NovelPaper.white => MenuSkin.white,
+                      _ => MenuSkin.dark,
+                    },
+                    controls: menuControls(
+                      bookmarked: page != null && bookmarks.any((k) => k.page >= page.$1 && k.page < page.$2),
+                      onBookmark: _toggleBookmark,
+                    ),
                     onTouch: keepMenu,
                     onDrag: (p) => setState(() => _dragging = p),
                     onSeek: _seek,
                     onChapter: (c) => unawaited(_jump(_index!.chapters[c].start)),
                     onChapters: _openChapters,
-                    bookmarked: page != null && bookmarks.any((k) => k.page >= page.$1 && k.page < page.$2),
-                    onBookmark: _toggleBookmark,
-                    onMode: _openStyle,
-                    brightness: shownBrightness,
-                    followPhone: followPhone,
-                    onBrightnessOpen: readPhoneBrightness,
-                    onBrightness: setBrightness,
+                    onStyle: _openStyle,
                   ),
                 ),
               ],

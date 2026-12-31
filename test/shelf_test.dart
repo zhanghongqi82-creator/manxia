@@ -9,7 +9,6 @@ import 'package:comic_reader/pages/shelf_page.dart';
 import 'package:comic_reader/pages/stage.dart';
 import 'package:comic_reader/platform/files.dart';
 import 'package:comic_reader/ui/controls.dart';
-import 'package:comic_reader/ui/glass.dart';
 import 'package:comic_reader/ui/tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -98,7 +97,7 @@ void main() {
             ],
             child: MaterialApp(
               theme: appTheme(),
-              home: const GlassLevelScope(level: GlassLevel.solid, child: ShelfPage()),
+              home: const ShelfPage(),
             ),
           ));
 
@@ -136,7 +135,7 @@ void main() {
           ],
           child: MaterialApp(
             theme: appTheme(),
-            home: const GlassLevelScope(level: GlassLevel.solid, child: ShelfPage()),
+            home: const ShelfPage(),
           ),
         ));
     await show();
@@ -175,7 +174,6 @@ void main() {
         ],
         child: MaterialApp(
           theme: appTheme(),
-          builder: (_, child) => GlassLevelScope(level: GlassLevel.solid, child: child!),
           home: const ShelfPage(),
         ),
       ));
@@ -244,7 +242,6 @@ void main() {
       ],
       child: MaterialApp(
         theme: appTheme(),
-        builder: (_, child) => GlassLevelScope(level: GlassLevel.solid, child: child!),
         home: const ShelfPage(),
       ),
     ));
@@ -360,7 +357,6 @@ void main() {
       ],
       child: MaterialApp(
         theme: appTheme(),
-        builder: (_, child) => GlassLevelScope(level: GlassLevel.solid, child: child!),
         home: const ShelfPage(),
       ),
     ));
@@ -419,7 +415,7 @@ void main() {
       ],
       child: MaterialApp(
         theme: appTheme(),
-        home: const GlassLevelScope(level: GlassLevel.solid, child: ShelfPage()),
+        home: const ShelfPage(),
       ),
     ));
     await t.pumpAndSettle();

@@ -5,7 +5,6 @@ import 'package:comic_reader/pages/cover_page.dart';
 import 'package:comic_reader/pages/shelf_page.dart';
 import 'package:comic_reader/platform/files.dart';
 import 'package:comic_reader/ui/controls.dart';
-import 'package:comic_reader/ui/glass.dart';
 import 'package:comic_reader/ui/tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -48,7 +47,6 @@ Future<(Reader, PickFiles)> startShelf(WidgetTester t, List<Item> items) async {
     overrides: [libraryProvider.overrideWithValue(r.library), filesProvider.overrideWithValue(files)],
     child: MaterialApp(
       theme: appTheme(),
-      builder: (_, child) => GlassLevelScope(level: GlassLevel.solid, child: child!),
       home: const ShelfPage(),
     ),
   ));

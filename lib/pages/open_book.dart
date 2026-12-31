@@ -122,7 +122,9 @@ class OpenBookRoute extends PageRoute<String> {
 
   @override
   Widget buildPage(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation) =>
-      DarkScope(child: book.novel ? NovelPage(book, chapter: chapter) : ReaderPage(book, chapter: chapter));
+      DarkScope(
+        child: book.novel ? NovelPage(book, chapter: chapter) : ReaderPage(book, chapter: chapter),
+      );
 
   @override
   Widget buildTransitions(
@@ -142,8 +144,17 @@ class OpenBookRoute extends PageRoute<String> {
         fit: StackFit.expand,
         children: [
           if (t < 1 && !fade) ...[
-            ColoredBox(color: AppColors.background.withValues(alpha: t < .4 ? t / .4 * .6 : min(1, .6 + (t - .4) / .5 * .4))),
-            _FlyingBook(t: t, from: _closing ? _to! : from, page: _page.value, aspect: _aspect, novel: book.novel, cover: cover),
+            ColoredBox(
+              color: AppColors.background.withValues(alpha: t < .4 ? t / .4 * .6 : min(1, .6 + (t - .4) / .5 * .4)),
+            ),
+            _FlyingBook(
+              t: t,
+              from: _closing ? _to! : from,
+              page: _page.value,
+              aspect: _aspect,
+              novel: book.novel,
+              cover: cover,
+            ),
           ],
           // 一直留在这里，阅读页才不会重建
           IgnorePointer(
@@ -256,7 +267,13 @@ class _FlyingBook extends StatelessWidget {
               child:
                   open <
                       .5357 // 转过 90 度后看到的是封面背面
-                  ? RepaintBoundary(child: BookFront(child: cover))
+                  ? RepaintBoundary(
+                      // 这时还不在页面里，没有默认字体，书名会带下划线
+                      child: Material(
+                        type: MaterialType.transparency,
+                        child: BookFront(child: cover),
+                      ),
+                    )
                   : const DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(colors: [Color(0xFFD6C5F3), Color(0xFFEFE6F9)]),

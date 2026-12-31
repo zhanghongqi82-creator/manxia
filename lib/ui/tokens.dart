@@ -109,6 +109,16 @@ abstract final class AppColors {
   /// 面板上的说明文字
   static const textOnGlass = Color(0xFFCDC2E6);
   static const secondaryButton = Color(0x24FFFFFF);
+
+  /// 阅读时的面板。
+  static const panel = Color(0xFF241646);
+
+  /// 面板里选中的一项，从上到下。
+  static const chosen = LinearGradient(
+    begin: Alignment.topCenter,
+    end: Alignment.bottomCenter,
+    colors: [Color(0xFF8655D8), Color(0xFF6E3BC2)],
+  );
 }
 
 abstract final class AppSpace {

@@ -17,7 +17,6 @@ dependencies:
   code_assets: 1.2.1
   hooks: 2.0.2
   native_toolchain_c: 0.19.2
-  liquid_glass_widgets: 1.33.0
   path_provider: 2.1.7
   drift: 2.36.0
   flutter_riverpod: 3.5.0

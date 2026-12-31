@@ -10,10 +10,10 @@ import '../../comic/image_size.dart';
 import '../../novel/epub_book.dart';
 import '../../novel/epub_text.dart';
 import '../../ui/controls.dart';
-import '../../ui/glass.dart';
 import '../../ui/icons.dart';
 import '../../ui/tokens.dart';
 import 'page_parts.dart';
+import 'reader_menu.dart';
 import 'zoom.dart';
 
 /// EPUB 里的一张图，按要显示的宽度解码，省内存。
@@ -60,7 +60,7 @@ class NovelImagePage extends StatefulWidget {
   static Route<void> route(BuildContext context, EpubBook book, BookPicture picture) => PageRouteBuilder(
     transitionDuration: motion(context, 200),
     reverseTransitionDuration: motion(context, 200),
-    pageBuilder: (_, _, _) => NovelImagePage(book, picture),
+    pageBuilder: (_, _, _) => DarkScope(child: NovelImagePage(book, picture)),
     transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
   );
 
@@ -129,9 +129,8 @@ class _NovelImagePageState extends State<NovelImagePage> {
                           image: BookImageProvider(widget.book, widget.picture.path, max(1, min(wanted, most)).round()),
                           fit: BoxFit.fill,
                           semanticLabel: '图片',
-                          frameBuilder: (_, child, frame, _) => frame == null
-                              ? const Delayed(child: Center(child: LoadingIcon()))
-                              : child,
+                          frameBuilder: (_, child, frame, _) =>
+                              frame == null ? const Delayed(child: Center(child: LoadingEyes())) : child,
                           errorBuilder: (_, _, _) => OverflowBox(
                             maxHeight: _size.height,
                             maxWidth: _size.width,
@@ -146,9 +145,10 @@ class _NovelImagePageState extends State<NovelImagePage> {
               Positioned(
                 left: AppSpace.l,
                 top: MediaQuery.viewPaddingOf(context).top + AppSpace.xs,
-                child: AppGlassIconButton(
-                  icon: const AppIcon(AppIcons.close),
+                child: RoundButton(
+                  AppIcons.close,
                   label: '关闭',
+                  color: MenuSkin.dark.surface,
                   onTap: () => Navigator.pop(context),
                 ),
               ),

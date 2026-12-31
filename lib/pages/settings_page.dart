@@ -11,15 +11,22 @@ import '../data/backup.dart';
 import '../data/importer.dart';
 import '../data/library.dart';
 import '../ui/controls.dart';
+import '../ui/icons.dart';
+import '../ui/monster.dart';
+import '../ui/panel.dart';
 import '../ui/sheets.dart';
 import '../ui/tokens.dart';
 
-String _modeText(bool? scroll) => switch (scroll) { null => '自动判断', false => '左右翻页', true => '上下滚动' };
+String _modeText(bool? scroll) => switch (scroll) {
+  null => '自动判断',
+  false => '左右翻页',
+  true => '上下滚动',
+};
 
 /// 恢复好以后回到书架再说：[count] 是备份里的本数，[missing] 是还没有漫画文件的。
 typedef Restored = ({int count, int missing});
 
-/// 设置，Figma 07 分区；备份见 09-11。
+/// 设置（12-45 至 12-53）。
 class SettingsPage extends ConsumerStatefulWidget {
   const SettingsPage({super.key});
 
@@ -41,7 +48,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   @override
   void initState() {
     super.initState();
-    // 0.3 秒内算好就不显示加载动画
+    // 0.3 秒内算好就不显示占位
     _timer = Timer(const Duration(milliseconds: 300), () => setState(() => _slow = true));
     unawaited(_load());
   }
@@ -53,8 +60,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 
   Future<void> _load() async {
-    final (scroll, keys, device) =
-        await (_library.defaultScroll, _library.volumeKeys, ref.read(filesProvider).device()).wait;
+    final (scroll, keys, device) = await (
+      _library.defaultScroll,
+      _library.volumeKeys,
+      ref.read(filesProvider).device(),
+    ).wait;
     if (!mounted) return;
     setState(() {
       _scroll = scroll;
@@ -75,16 +85,25 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
       context,
       label: '阅读方式',
       builder: (context) => SheetFrame(
+        padding: EdgeInsets.fromLTRB(0, 26, 0, Panel.bottomOf(context)),
         child: SingleChildScrollView(
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const SizedBox(height: AppSpace.l),
-            const Text('新漫画的阅读方式', style: AppText.title),
-            const SizedBox(height: AppSpace.m),
-            for (final v in const [null, false, true]) ...[
-              const SizedBox(height: AppSpace.xs),
-              ListRow(_modeText(v), selected: v == _scroll, onTap: () => Navigator.pop(context, (v,))),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(AppSpace.xxl, 0, AppSpace.xxl, 14),
+                child: PanelTitle('默认阅读方式'),
+              ),
+              for (final (v, icon) in const [(null, null), (false, AppIcons.paged), (true, AppIcons.scroll)])
+                OptionRow(
+                  _modeText(v),
+                  icon: v == _scroll ? null : icon,
+                  selected: v == _scroll,
+                  onTap: () => Navigator.pop(context, (v,)),
+                ),
             ],
-          ]),
+          ),
         ),
       ),
     );
@@ -190,39 +209,42 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final off = cache != null && !canClear && !_clearing;
     return SettingsFrame(
       title: '设置',
+      monster: true,
       children: [
-        _Group('阅读', [
+        _Card([
           ListRow('默认阅读方式', note: _modeText(_scroll), arrow: true, onTap: _chooseMode),
           // iOS 没有正式的接口（REQ-阅读-015）
           if (defaultTargetPlatform == TargetPlatform.android)
-            ListRow('音量键翻页', on: _volumeKeys, onTap: () {
-              setState(() => _volumeKeys = !_volumeKeys);
-              unawaited(_library.setVolumeKeys(_volumeKeys));
-            }),
+            ListRow(
+              '音量键翻页',
+              on: _volumeKeys,
+              onTap: () {
+                setState(() => _volumeKeys = !_volumeKeys);
+                unawaited(_library.setVolumeKeys(_volumeKeys));
+              },
+            ),
         ]),
-        _Group('备份', [
-          ListRow(
-            '备份书架',
-            color: hasBooks ? context.colors.accent : context.colors.disabled,
-            onTap: hasBooks ? () => _once(_backup) : null,
-          ),
-          ListRow('恢复书架', color: context.colors.accent, onTap: () => _once(_restore)),
+        _Card([
+          ListRow('备份书架', arrow: true, off: !hasBooks, onTap: hasBooks ? () => _once(_backup) : null),
+          ListRow('恢复书架', arrow: true, onTap: () => _once(_restore)),
         ]),
-        _Group('存储', [
-          ListRow('书架占用', loading: _comics == null && _slow, note: _comics == null ? null : formatSize(_comics!)),
+        _Card([
+          ListRow('书架占用', waiting: _comics == null && _slow, note: _comics == null ? null : formatSize(_comics!)),
           ListRow(
             '清理图片缓存',
-            color: off ? context.colors.disabled : (canClear ? context.colors.accent : null),
-            noteColor: off ? context.colors.disabled : null,
-            loading: _clearing || (cache == null && _slow),
+            off: off,
+            loading: _clearing,
+            waiting: cache == null && _slow,
             note: cache == null ? null : formatSize(cache),
             onTap: canClear ? _clear : null,
           ),
         ]),
-        _Group('关于', [
-          ListRow('开源许可',
-              arrow: true,
-              onTap: () => Navigator.push(context, CupertinoPageRoute<void>(builder: (_) => const LicensesPage()))),
+        _Card([
+          ListRow(
+            '开源许可',
+            arrow: true,
+            onTap: () => Navigator.push(context, CupertinoPageRoute<void>(builder: (_) => const LicensesPage())),
+          ),
           ListRow('版本', note: _version),
         ]),
       ],
@@ -230,48 +252,138 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
   }
 }
 
-/// 返回按钮加标题；内容从顶栏下面滚过。
-class SettingsFrame extends StatelessWidget {
-  const SettingsFrame({required this.title, required this.children, super.key});
+/// 设置和许可共用的页面（12-45）：左上返回，下面大标题。往上滑以后，标题收进顶栏。
+class SettingsFrame extends StatefulWidget {
+  const SettingsFrame({required this.title, required this.children, this.monster = false, super.key});
   final String title;
   final List<Widget> children;
 
+  /// 怪兽扒在第一张卡片的上沿。
+  final bool monster;
+  @override
+  State<SettingsFrame> createState() => _SettingsFrameState();
+}
+
+class _SettingsFrameState extends State<SettingsFrame> {
+  final _scroll = ScrollController();
+
+  static const _monster = 170.0;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Widget _title() => Padding(
+    padding: const EdgeInsets.fromLTRB(2, 0, 2, 30),
+    child: Semantics(
+      header: true,
+      // 已经够大，不跟着系统再放大；库名很长时缩小到一行
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Text(widget.title, style: AppText.pageTitle, textScaler: TextScaler.noScaling),
+      ),
+    ),
+  );
+
+  /// 怪兽要画在卡片前面，所以和第一张卡片放在一起。
+  Widget _withMonster(Widget first) => Stack(
+    children: [
+      Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [_title(), first]),
+      const Positioned(
+        right: 9,
+        top: 86 - _monster * Monster.grip,
+        child: PeekingMonster(width: _monster, look: Offset(-.5, .7)),
+      ),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
+    final safe = MediaQuery.paddingOf(context), list = widget.children;
+    final together = widget.monster && list.isNotEmpty;
     return Scaffold(
-      body: Stack(children: [
-        ListView.builder(
-          padding: EdgeInsets.fromLTRB(
-              AppSpace.page, top + 76, AppSpace.page, MediaQuery.paddingOf(context).bottom + AppSpace.xxl),
-          itemCount: children.length,
-          itemBuilder: (_, i) => children[i],
-        ),
-        PageTopBar(title: title),
-      ]),
+      body: Stack(
+        children: [
+          ListView.builder(
+            controller: _scroll,
+            padding: EdgeInsets.fromLTRB(AppSpace.page, safe.top + 60, AppSpace.page, safe.bottom + AppSpace.xxl),
+            itemCount: list.length + (together ? 0 : 1),
+            itemBuilder: (_, i) =>
+                together ? (i == 0 ? _withMonster(list[0]) : list[i]) : (i == 0 ? _title() : list[i - 1]),
+          ),
+          TopShade(
+            dense: true,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(AppSpace.s, safe.top + 6, AppSpace.page, AppSpace.m),
+              child: Row(
+                children: [
+                  RoundButton(
+                    AppIcons.back,
+                    label: '返回',
+                    color: Colors.transparent,
+                    onTap: () => Navigator.maybePop(context),
+                  ),
+                  Expanded(
+                    child: ListenableBuilder(
+                      listenable: _scroll,
+                      builder: (_, child) => AnimatedOpacity(
+                        opacity: _scroll.hasClients && _scroll.offset > 64 ? 1 : 0,
+                        duration: motion(context, 150),
+                        child: child,
+                      ),
+                      child: ExcludeSemantics(
+                        child: Text(
+                          widget.title,
+                          style: AppText.button.copyWith(fontSize: 20),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
 
-class _Group extends StatelessWidget {
-  const _Group(this.title, this.rows);
-  final String title;
+/// 一组设置。分组靠卡片和间距区分，没有标题和分隔线（12-45）。
+/// 列表很长时一行一张，[first]、[last] 表示是不是头尾，拼起来像一张。
+class _Card extends StatelessWidget {
+  const _Card(this.rows, {this.first = true, this.last = true});
   final List<Widget> rows;
+  final bool first, last;
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: AppSpace.xxl),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Padding(
-            padding: const EdgeInsets.only(left: AppSpace.l, bottom: AppSpace.s),
-            child: Text(title, style: AppText.small.copyWith(color: context.colors.textSecondary)),
-          ),
-          DecoratedBox(
-            decoration: BoxDecoration(color: context.colors.card, borderRadius: BorderRadius.circular(AppRadius.row)),
-            child: Column(children: rows),
-          ),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final radius = BorderRadius.vertical(top: Radius.circular(first ? 28 : 0), bottom: Radius.circular(last ? 28 : 0));
+    return Container(
+      margin: EdgeInsets.only(bottom: last ? 18 : 0),
+      decoration: BoxDecoration(
+        borderRadius: radius,
+        boxShadow: first && last && !colors.dark
+            ? const [BoxShadow(color: Color(0x0F3A1E78), offset: Offset(0, 6), blurRadius: 20)]
+            : null,
+      ),
+      child: Material(
+        color: colors.card,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: EdgeInsets.only(top: first ? 4 : 0, bottom: last ? 4 : 0),
+          child: Column(children: rows),
+        ),
+      ),
+    );
+  }
 }
 
 /// 一个库的许可；同一个库可能有好几份。
@@ -310,7 +422,7 @@ Future<List<License>> loadLicenses() async {
   ]..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
 }
 
-/// 07-06 开源许可。
+/// 开源许可（12-54）。
 class LicensesPage extends StatefulWidget {
   const LicensesPage({super.key});
   @override
@@ -322,42 +434,47 @@ class _LicensesPageState extends State<LicensesPage> {
 
   @override
   Widget build(BuildContext context) => FutureBuilder(
-        future: _licenses,
-        builder: (context, s) {
-          final list = s.data ?? const <License>[];
-          return SettingsFrame(title: '开源许可', children: [
-            for (final (i, l) in list.indexed)
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  color: context.colors.card,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(i == 0 ? AppRadius.row : 0),
-                    bottom: Radius.circular(i == list.length - 1 ? AppRadius.row : 0),
-                  ),
-                ),
-                child: ListRow(
+    future: _licenses,
+    builder: (context, s) {
+      final list = s.data ?? const <License>[];
+      return SettingsFrame(
+        title: '开源许可',
+        children: [
+          for (final (i, l) in list.indexed)
+            _Card(
+              [
+                ListRow(
                   l.name,
                   note: l.kind,
                   arrow: true,
-                  onTap: () => Navigator.push(
-                    context,
-                    CupertinoPageRoute<void>(
-                      builder: (_) => SettingsFrame(title: l.name, children: [
-                        // 有的许可很长，拆成段落才滚得动
-                        for (final (j, text) in l.texts.indexed) ...[
-                          if (j > 0) Divider(height: AppSpace.xxxl, color: context.colors.track),
-                          for (final p in text.split('\n\n'))
-                            Padding(
-                              padding: const EdgeInsets.only(bottom: AppSpace.xl),
-                              child: Text(p, style: AppText.small),
-                            ),
-                        ],
-                      ]),
-                    ),
-                  ),
+                  onTap: () => Navigator.push(context, CupertinoPageRoute<void>(builder: (_) => _LicenseText(l))),
                 ),
-              ),
-          ]);
-        },
+              ],
+              first: i == 0,
+              last: i == list.length - 1,
+            ),
+        ],
       );
+    },
+  );
+}
+
+/// 许可全文（12-55），原文不翻译。
+class _LicenseText extends StatelessWidget {
+  const _LicenseText(this.license);
+  final License license;
+
+  @override
+  Widget build(BuildContext context) => SettingsFrame(
+    title: license.name,
+    children: [
+      // 有的许可很长，拆成段落才滚得动
+      for (final (i, text) in license.texts.indexed)
+        for (final (j, p) in text.split('\n\n').indexed)
+          Padding(
+            padding: EdgeInsets.fromLTRB(2, i > 0 && j == 0 ? 60 : 0, 2, AppSpace.xl),
+            child: Text(p, style: AppText.smallMedium.copyWith(color: context.colors.textSecondary)),
+          ),
+    ],
+  );
 }

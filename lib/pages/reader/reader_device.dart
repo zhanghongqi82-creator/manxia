@@ -8,6 +8,7 @@ import '../../data/db.dart';
 import '../../data/library.dart';
 import '../../platform/screen.dart';
 import '../../ui/controls.dart';
+import 'reader_menu.dart';
 
 /// 漫画和小说阅读器共用：屏幕常亮、亮度、音量键翻页、菜单的显示和收起。
 mixin ReaderDevice<T extends ConsumerStatefulWidget> on ConsumerState<T> {
@@ -92,6 +93,15 @@ mixin ReaderDevice<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     if (save) unawaited(library.setBrightness(v));
     if (v == null) unawaited(readPhoneBrightness());
   }
+
+  MenuControls menuControls({required bool bookmarked, required VoidCallback onBookmark}) => (
+    bookmarked: bookmarked,
+    onBookmark: onBookmark,
+    brightness: shownBrightness,
+    followPhone: followPhone,
+    onBrightnessOpen: readPhoneBrightness,
+    onBrightness: setBrightness,
+  );
 
   void setMenu(bool show) {
     _autoHide?.cancel();

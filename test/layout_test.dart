@@ -5,13 +5,12 @@ import 'package:comic_reader/data/cover.dart';
 import 'package:comic_reader/data/importer.dart';
 import 'package:comic_reader/data/library.dart';
 import 'package:comic_reader/pages/cover_page.dart';
-import 'package:comic_reader/pages/reader/comic_menu.dart' show LightBar;
+import 'package:comic_reader/pages/reader/reader_menu.dart' show LightBar;
 import 'package:comic_reader/pages/settings_page.dart';
 import 'package:comic_reader/pages/shelf_page.dart';
 import 'package:comic_reader/pages/shelf_sheets.dart' show showCoverSource;
 import 'package:comic_reader/platform/files.dart';
 import 'package:comic_reader/ui/controls.dart' show PillButton, confirmAndRun, showNotice;
-import 'package:comic_reader/ui/glass.dart';
 import 'package:comic_reader/ui/tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show OffsetLayer, RenderParagraph;
@@ -117,7 +116,6 @@ void main() {
           ],
           child: MaterialApp(
             theme: appTheme(),
-            builder: (_, child) => GlassLevelScope(level: GlassLevel.solid, child: child!),
             home: home,
           ),
         ),
@@ -329,7 +327,6 @@ void main() {
             overrides: [libraryProvider.overrideWithValue(r.library)],
             child: MaterialApp(
               theme: appTheme(),
-              builder: (_, child) => GlassLevelScope(level: GlassLevel.solid, child: child!),
               home: home,
             ),
           ),

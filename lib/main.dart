@@ -7,7 +7,6 @@ import 'data/library.dart';
 import 'frames.dart';
 import 'pages/shelf_page.dart';
 import 'ui/controls.dart';
-import 'ui/glass.dart';
 import 'ui/tokens.dart';
 
 Future<void> main() async {
@@ -18,10 +17,11 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks(const [
       'Material Symbols',
     ], await rootBundle.loadString('assets/licenses/apache-2.0.txt'));
-    yield LicenseEntryWithLineBreaks(const ['libarchive'], await rootBundle.loadString('assets/licenses/libarchive.txt'));
+    yield LicenseEntryWithLineBreaks(const [
+      'libarchive',
+    ], await rootBundle.loadString('assets/licenses/libarchive.txt'));
     yield LicenseEntryWithLineBreaks(const ['liblzma'], await rootBundle.loadString('assets/licenses/liblzma.txt'));
   });
-  await initGlass();
   if (const bool.fromEnvironment('FRAMES')) logFrames();
   await _start();
 }

@@ -2,12 +2,12 @@ import 'dart:typed_data';
 
 import 'package:comic_reader/data/cover_look.dart';
 import 'package:comic_reader/data/library.dart';
+import 'package:comic_reader/pages/open_book.dart';
 import 'package:comic_reader/pages/reader/reader_page.dart';
 import 'package:comic_reader/pages/reader/thumb_strip.dart';
 import 'package:comic_reader/pages/shelf_page.dart';
 import 'package:comic_reader/pages/stage.dart';
 import 'package:comic_reader/platform/screen.dart';
-import 'package:comic_reader/ui/glass.dart';
 import 'package:comic_reader/ui/tokens.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -102,7 +102,6 @@ void main() {
         overrides: [libraryProvider.overrideWithValue(r.library), screenProvider.overrideWithValue(FakeScreen())],
         child: MaterialApp(
           theme: appTheme(),
-          builder: (_, c) => GlassLevelScope(level: GlassLevel.solid, child: c!),
           home: const ShelfPage(),
         ),
       ),
@@ -121,6 +120,28 @@ void main() {
     }
     expect(frames, inInclusiveRange(20, 99));
     expect(t.widget<StageBook>(find.byType(StageBook)).hidden, isFalse);
+    await r.end();
+  });
+
+  testWidgets('翻开封面时，飞着的书名没有下划线', (t) async {
+    final nav = GlobalKey<NavigatorState>();
+    final r = await Reader.start(t, [f('1.jpg', data: const [1, 2])]);
+    await t.pumpWidget(ProviderScope(
+      overrides: [libraryProvider.overrideWithValue(r.library), screenProvider.overrideWithValue(r.screen)],
+      child: MaterialApp(navigatorKey: nav, theme: appTheme(), home: const SizedBox()),
+    ));
+    const from = Rect.fromLTWH(20, 300, 120, 160);
+    nav.currentState!.push(OpenBookRoute(
+      await r.stored(),
+      cover: const Text('飞着的书名', style: TextStyle(fontSize: 20)),
+      from: from,
+      back: () => from,
+    ));
+    await t.pump();
+    await t.pump(const Duration(milliseconds: 100));
+    final text = t.widget<RichText>(find.descendant(of: find.text('飞着的书名'), matching: find.byType(RichText)));
+    expect(text.text.style!.decoration, isNot(TextDecoration.underline));
+    await r.settle(10);
     await r.end();
   });
 }

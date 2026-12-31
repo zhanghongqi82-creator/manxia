@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 
 import '../comic/image_size.dart';
+import '../ui/chapter_title.dart';
 import '../ui/icons.dart';
 import '../ui/tokens.dart';
 import 'decode.dart';
@@ -11,19 +12,21 @@ import 'novel_file.dart';
 
 /// 背景和文字颜色，来自 Figma 变量“阅读/…”。
 enum NovelPaper {
-  black('黑', Color(0xFF111315), Color(0xFFCED3D6)),
-  gray('深灰', Color(0xFF2C3033), Color(0xFFD9DDE0)),
-  cream('米黄', Color(0xFFF3E9D2), Color(0xFF3B3226)),
-  white('白', Color(0xFFFFFFFF), Color(0xFF1C1E20));
+  black('黑', Color(0xFF0B0816), Color(0xFFF4F0FC), Color(0xFFCDC2E6)),
+  gray('深灰', Color(0xFF2C2A33), Color(0xFFE8E4F0), Color(0xFFBDB5CC)),
+  cream('米黄', Color(0xFFF4E7CF), Color(0xFF3B2E22), Color(0xFF7A6550)),
+  white('白', Color(0xFFFFFFFF), Color(0xFF221A33), Color(0xFF6B6180));
 
-  const NovelPaper(this.label, this.background, this.text);
+  const NovelPaper(this.label, this.background, this.text, this.quiet);
   final String label;
-  final Color background, text;
+
+  /// [quiet] 是“第几章”那行小字。
+  final Color background, text, quiet;
 
   /// 注释号和链接。浅色背景上用深一些的，才看得清。
-  Color get link => light ? const Color(0xFF1C7A66) : AppColors.accent;
+  Color get link => light ? const Color(0xFF6E3BC2) : AppColors.accent;
 
-  /// 浅色背景配浅玻璃菜单（10-08）。
+  /// 浅色背景配浅色菜单（12-36）。
   bool get light => index >= cream.index;
 }
 
@@ -41,7 +44,12 @@ enum NovelSpacing {
 /// 文字设置，所有小说共用（10-07）。
 @immutable
 class NovelStyle {
-  const NovelStyle({this.size = 18, this.spacing = NovelSpacing.normal, this.paper = NovelPaper.black, this.scroll = false});
+  const NovelStyle({
+    this.size = 18,
+    this.spacing = NovelSpacing.normal,
+    this.paper = NovelPaper.black,
+    this.scroll = false,
+  });
 
   /// 读不懂的项用默认值。
   factory NovelStyle.parse(String? s) {
@@ -63,8 +71,9 @@ class NovelStyle {
   final bool scroll;
 
   double get lineHeight => (size * spacing.factor).roundToDouble();
-  double get titleSize => size + 6.0;
-  double get titleHeight => (titleSize * 1.5).roundToDouble();
+
+  /// 章节名的大字；名字长时会小一些。
+  double get titleSize => size + 20.0;
 
   NovelStyle copyWith({int? size, NovelSpacing? spacing, NovelPaper? paper, bool? scroll}) => NovelStyle(
     size: size ?? this.size,
@@ -83,9 +92,15 @@ class NovelStyle {
 
 /// 一个自然段，单独排版，所以每行一样高，也只画看得见的。单独一张图也当成一段，只有一行。
 class _Paragraph {
-  _Paragraph(TextPainter this.painter, this.lineHeight, this.y, this.at, {this.links = const [], this.pictures = const []})
-    : lines = max(1, (painter.height / lineHeight).round()),
-      image = null;
+  _Paragraph(
+    TextPainter this.painter,
+    this.lineHeight,
+    this.y,
+    this.at, {
+    this.links = const [],
+    this.pictures = const [],
+  }) : lines = max(1, (painter.height / lineHeight).round()),
+       image = null;
   _Paragraph.image(NovelPicture this.image, this.y)
     : painter = null,
       lineHeight = image.rect.height,
@@ -109,12 +124,10 @@ class _Paragraph {
   final int Function(int char) at;
   double get bottom => y + lines * lineHeight;
 
-  int lineStart(int line) =>
-      line == 0 ? 0 : painter!.getPositionForOffset(Offset(0, (line + .5) * lineHeight)).offset;
+  int lineStart(int line) => line == 0 ? 0 : painter!.getPositionForOffset(Offset(0, (line + .5) * lineHeight)).offset;
 
-  String textOf(int from, int to) => image != null
-      ? '图片'
-      : painter!.plainText.substring(lineStart(from), to >= lines ? null : lineStart(to));
+  String textOf(int from, int to) =>
+      image != null ? '图片' : painter!.plainText.substring(lineStart(from), to >= lines ? null : lineStart(to));
 }
 
 /// 一页里的一张图。[whole] 是单独一张，可以点开看；假的是夹在字中间的小图。
@@ -137,9 +150,9 @@ class NovelSlice {
   final List<_Run> _runs;
 
   /// 读屏时念的内容。
-  late final String text = [
-    for (final r in _runs) r.p.textOf(r.from, r.to),
-  ].join('\n').replaceAll(RegExp('[\u3000$pictureChar]'), '');
+  late final String text = [for (final r in _runs) r.p.textOf(r.from, r.to)]
+      .join('\n')
+      .replaceAll(RegExp('[\u3000$pictureChar]'), '');
 
   /// 这一页里的图，位置从这一页的左上角算。
   late final List<NovelPicture> pictures = [
@@ -238,7 +251,7 @@ class NovelSliceView extends StatelessWidget {
                     label: '图片，点开看大图',
                     child: GestureDetector(
                       onTap: () => taps?.picture(p.picture),
-                      child: ClipRRect(borderRadius: BorderRadius.circular(AppSpace.s), child: _image(p)),
+                      child: ClipRRect(borderRadius: BorderRadius.circular(20), child: _image(p)),
                     ),
                   )
                 : _image(p),
@@ -290,7 +303,7 @@ final _controls = RegExp('[\u0000-\u0008\u000b\u000c\u000e-\u001f\t\ufeff]');
 const _indent = '\u3000\u3000';
 
 /// 上下滚动时，两章之间留空（10-06）。
-const _chapterGap = 64.0, _titleGap = 24.0;
+const _chapterGap = 64.0, _titleGap = 20.0;
 
 /// 插图上下留空（11-01）。
 const _imageGap = 24.0;
@@ -319,27 +332,70 @@ Future<List<NovelSlice>> layoutPart({
       forceStrutHeight: true, // 夹着英文、表情时每行也一样高
     ),
   );
-  TextStyle look(double size, double lineHeight, FontWeight weight) => TextStyle(
-    color: style.paper.text,
+  // 正文比标题淡一点（12-33）
+  final ink = style.paper.text.withValues(alpha: .88);
+  TextStyle look(double size, double lineHeight, FontWeight weight, [Color? color]) => TextStyle(
+    color: color ?? ink,
     fontSize: size,
     fontWeight: weight,
     height: lineHeight / size,
     leadingDistribution: TextLeadingDistribution.even,
   );
 
-  void add(String text, double size, double lineHeight, FontWeight weight, int Function(int) at) {
-    final p = painter(TextSpan(text: text, style: look(size, lineHeight, weight)), size, lineHeight)
+  void add(String text, double size, double lineHeight, FontWeight weight, int Function(int) at, [Color? color]) {
+    final p = painter(TextSpan(text: text, style: look(size, lineHeight, weight, color)), size, lineHeight)
       ..layout(maxWidth: width);
     all.add(_Paragraph(p, lineHeight, y, at));
     y = all.last.bottom;
   }
 
+  void addNumber(String text, int Function(int) at) {
+    add(text, 16, 22, FontWeight.w500, at, style.paper.quiet);
+    y += 8;
+  }
+
+  /// 每章开头（12-33）：“第几回”小字在上，名字大字在下。
+  void addTitle(String text, int Function(int) at) {
+    final (:number, :name) = splitTitle(text);
+    var from = 0;
+    if (number != null) {
+      addNumber(number, at);
+      from = text.length - name.length;
+    }
+    final lines = breakCouplet(name).split('\n');
+    final longest = lines.fold(1, (n, l) => max(n, l.length)), full = style.titleSize;
+    // 两句回目各占一行，屏幕窄时缩小一点；一句特别长的也小一号
+    final size = lines.length > 1
+        ? (width / longest).floorToDouble().clamp(style.size + 6.0, full)
+        : (name.length * full > width * 3 ? style.size + 10.0 : full);
+    add(
+      lines.join('\n'),
+      size,
+      (size * 52 / 38).roundToDouble(),
+      FontWeight.w700,
+      (c) => at(from + c),
+      style.paper.text,
+    );
+    y += _titleGap;
+  }
+
   /// EPUB 的一段：有粗体、斜体、注释号和夹在字中间的小图。
-  void addBook(BookText b) {
+  var numbered = false; // 上一段是单独的“第几回”
+
+  /// [number] 表示这个标题只有“第几回”，名字在下一个标题里。
+  void addBook(BookText b, {bool number = false}) {
     final main = b.level == 1 || b.level == 2, heading = b.level > 0;
+    if (main && b.pictures.isEmpty && b.styles.every((s) => s.$2.link == null)) {
+      if (all.isNotEmpty && !numbered) y += b.gap ? style.lineHeight : _titleGap;
+      numbered = number;
+      int at(int c) => b.at[c.clamp(0, b.at.length - 1)];
+      return number ? addNumber(b.text, at) : addTitle(b.text, at);
+    }
     final size = main ? style.titleSize : style.size + (heading ? 2.0 : 0.0);
-    final lineHeight = main ? style.titleHeight : (heading ? (size * 1.6).roundToDouble() : style.lineHeight);
-    final weight = heading ? FontWeight.w500 : FontWeight.w400;
+    final lineHeight = main
+        ? (size * 52 / 38).roundToDouble()
+        : (heading ? (size * 1.6).roundToDouble() : style.lineHeight);
+    final weight = main ? FontWeight.w700 : (heading ? FontWeight.w500 : FontWeight.w400);
     final indent = !heading && b.indent ? _indent : '', n = indent.length;
     final spans = <InlineSpan>[if (n > 0) TextSpan(text: indent)];
     final sizes = <PlaceholderDimensions>[], links = <(int, int, BookLink)>[];
@@ -361,20 +417,30 @@ Future<List<NovelSlice>> layoutPart({
         if (picture?.size case final PageSize p?) {
           // 当成一个字：和字一样高，特别宽的也不超过一行
           final double w = min(size / p.ratio, width);
-          sizes.add(
-            PlaceholderDimensions(size: Size(w, w * p.ratio), alignment: PlaceholderAlignment.middle),
-          );
+          sizes.add(PlaceholderDimensions(size: Size(w, w * p.ratio), alignment: PlaceholderAlignment.middle));
           spans.add(const WidgetSpan(alignment: PlaceholderAlignment.middle, child: SizedBox.shrink()));
         }
       }
     }
     if (all.isNotEmpty && (heading || b.gap)) y += b.gap ? style.lineHeight : _titleGap;
-    final p = painter(TextSpan(children: spans, style: look(size, lineHeight, weight)), size, lineHeight)
-      ..setPlaceholderDimensions(sizes)
-      ..layout(maxWidth: width);
+    final p =
+        painter(
+            TextSpan(children: spans, style: look(size, lineHeight, weight, heading ? style.paper.text : null)),
+            size,
+            lineHeight,
+          )
+          ..setPlaceholderDimensions(sizes)
+          ..layout(maxWidth: width);
     final last = b.at.length - 1;
     all.add(
-      _Paragraph(p, lineHeight, y, (c) => b.at[(c - n).clamp(0, last)], links: links, pictures: b.pictures.values.toList()),
+      _Paragraph(
+        p,
+        lineHeight,
+        y,
+        (c) => b.at[(c - n).clamp(0, last)],
+        links: links,
+        pictures: b.pictures.values.toList(),
+      ),
     );
     y = all.last.bottom;
     if (heading) y += _titleGap;
@@ -398,10 +464,11 @@ Future<List<NovelSlice>> layoutPart({
   if (part.first && style.scroll && part.chapter > 0) y = _chapterGap;
   final begin = part.first ? chapter.start : part.start;
   if (content is BookContent) {
-    for (final b in content.blocks) {
+    for (final (i, b) in content.blocks.indexed) {
       switch (b) {
         case BookText():
-          addBook(b);
+          final next = i + 1 < content.blocks.length ? content.blocks[i + 1] : null;
+          addBook(b, number: next is BookText && (next.level == 1 || next.level == 2) && onlyNumber(b.text));
         case BookImage():
           addImage(b.picture);
       }
@@ -410,8 +477,12 @@ Future<List<NovelSlice>> layoutPart({
     return _slice(all, begin, height, y);
   }
   if (part.first && chapter.heading.isNotEmpty) {
-    add(chapter.heading, style.titleSize, style.titleHeight, FontWeight.w500, (_) => chapter.start);
-    y += _titleGap;
+    // 前面带着卷名时，卷名也用小字
+    final lines = chapter.heading.split('\n');
+    for (final volume in lines.take(lines.length - 1)) {
+      addNumber(volume, (_) => chapter.start);
+    }
+    addTitle(lines.last, (_) => chapter.start);
   }
   final data = content as Decoded;
   final text = data.text;
@@ -516,12 +587,7 @@ class NovelCover extends StatelessWidget {
                 maxLines: 3,
                 overflow: TextOverflow.ellipsis,
                 textScaler: TextScaler.noScaling,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 19,
-                  height: 26 / 19,
-                  fontWeight: FontWeight.w700,
-                ),
+                style: const TextStyle(color: Colors.white, fontSize: 19, height: 26 / 19, fontWeight: FontWeight.w700),
               ),
             ),
           ],

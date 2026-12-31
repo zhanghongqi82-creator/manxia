@@ -4,7 +4,6 @@ import 'package:comic_reader/data/library.dart';
 import 'package:comic_reader/pages/settings_page.dart';
 import 'package:comic_reader/platform/files.dart';
 import 'package:comic_reader/ui/controls.dart';
-import 'package:comic_reader/ui/glass.dart';
 import 'package:comic_reader/ui/tokens.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -58,14 +57,14 @@ void main() {
         ],
         child: MaterialApp(
           theme: appTheme(),
-          builder: (_, child) => GlassLevelScope(level: GlassLevel.solid, child: child!),
           home: const SettingsPage(),
         ),
       ));
       await t.pump(const Duration(milliseconds: 100));
-      expect(find.byType(LoadingIcon), findsNothing); // 0.3 秒内不显示
+      final waiting = find.bySemanticsLabel(RegExp(r'正在计算$'));
+      expect(waiting, findsNothing); // 0.3 秒内不显示
       await t.pump(const Duration(milliseconds: 300));
-      expect(find.byType(LoadingIcon), findsNWidgets(2));
+      expect(waiting, findsNWidgets(2));
       library.size.complete((2.8 * (1 << 30)).round());
       await t.pumpAndSettle();
       expect(find.text('2.8 GB'), findsOneWidget);
@@ -116,7 +115,7 @@ void main() {
       ],
       child: MaterialApp(
         theme: appTheme(),
-        home: const GlassLevelScope(level: GlassLevel.solid, child: SettingsPage()),
+        home: const SettingsPage(),
       ),
     ));
     await t.pumpAndSettle();
@@ -132,7 +131,7 @@ void main() {
         ]));
     await t.pumpWidget(MaterialApp(
       theme: appTheme(),
-      home: const GlassLevelScope(level: GlassLevel.solid, child: LicensesPage()),
+      home: const LicensesPage(),
     ));
     await t.pumpAndSettle();
     expect(find.text('Apache 2.0'), findsOneWidget);

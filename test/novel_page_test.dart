@@ -5,10 +5,11 @@ import 'package:comic_reader/data/db.dart';
 import 'package:comic_reader/data/library.dart';
 import 'package:comic_reader/novel/epub_book.dart';
 import 'package:comic_reader/novel/novel_layout.dart';
-import 'package:comic_reader/pages/reader/reader_menu.dart';
+import 'package:comic_reader/pages/reader/novel_menu.dart';
+import 'package:comic_reader/pages/reader/novel_panels.dart' show splitNote;
 import 'package:comic_reader/pages/reader/reader_page.dart';
 import 'package:comic_reader/platform/screen.dart';
-import 'package:comic_reader/ui/glass.dart';
+import 'package:comic_reader/ui/chapter_title.dart';
 import 'package:comic_reader/ui/tokens.dart';
 import 'package:drift/native.dart';
 import 'package:flutter/material.dart';
@@ -68,7 +69,6 @@ class NovelReader {
       child: MaterialApp(
         navigatorKey: nav,
         theme: appTheme(),
-        builder: (_, child) => GlassLevelScope(level: GlassLevel.solid, child: child!),
         home: const SizedBox(),
       ),
     ));
@@ -77,8 +77,8 @@ class NovelReader {
     // 等到内容出来，电脑忙的时候会久一些
     for (var i = 0; i < 200 && closed == null; i++) {
       await settle(1);
-      final menu = find.byType(ReaderMenu).evaluate();
-      if (menu.isNotEmpty && (menu.single.widget as ReaderMenu).info != null) break;
+      final menu = find.byType(NovelMenu).evaluate();
+      if (menu.isNotEmpty && (menu.single.widget as NovelMenu).info != null) break;
     }
     await settle(4);
   }
@@ -143,7 +143,7 @@ void main() {
     phone(t);
     final r = await NovelReader.start(t, book);
     await r.open();
-    expect(r.text, startsWith('第1章 名字1\n第1之0句'));
+    expect(r.text, startsWith('第1章\n名字1\n第1之0句'));
     expect(find.text('名字1'), findsNothing);
     expect(find.text('第1章 名字1'), findsOneWidget); // 菜单里
     await t.pump(const Duration(seconds: 2));
@@ -153,9 +153,9 @@ void main() {
     await r.tap(left); // 第一页不能再往前
     expect(r.text, startsWith('第1章'));
     final pages = [r.text];
-    while (find.text('已看完').evaluate().isEmpty && pages.length < 99) {
+    while (find.text('看完了').evaluate().isEmpty && pages.length < 99) {
       await r.tap(right);
-      if (find.text('已看完').evaluate().isEmpty) pages.add(r.text);
+      if (find.text('看完了').evaluate().isEmpty) pages.add(r.text);
     }
     // 各页连起来就是全文
     String flat(String s) => s.replaceAll(RegExp(r'\s|　'), '');
@@ -198,7 +198,7 @@ void main() {
     }
     await t.tap(find.bySemanticsLabel('米黄色背景'));
     await r.settle();
-    expect(t.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, const Color(0xFFF3E9D2));
+    expect(t.widget<Scaffold>(find.byType(Scaffold)).backgroundColor, const Color(0xFFF4E7CF));
     await r.tapText('上下滚动');
     stays('上下滚动');
     expect(find.byType(CustomScrollView), findsOneWidget);
@@ -240,7 +240,7 @@ void main() {
     }
     expect((await r.stored()).page, 0);
     expect(r.text, startsWith('第1章'));
-    for (var i = 0; i < 30 && find.text('已看完').evaluate().isEmpty; i++) {
+    for (var i = 0; i < 30 && find.text('看完了').evaluate().isEmpty; i++) {
       await t.drag(find.byType(CustomScrollView), const Offset(0, -1200));
       await r.settle(3);
     }
@@ -280,13 +280,13 @@ void main() {
     await r.tapText('第4章 名字4');
     expect(r.text, startsWith('第4章'));
     await r.tap(middle);
-    final info = t.widget<ReaderMenu>(find.byType(ReaderMenu)).info!;
+    final info = t.widget<NovelMenu>(find.byType(NovelMenu)).info!;
     expect((info.next, info.previous, info.page, info.percent), (null, 2, 0, false));
     expect(info.pages, greaterThan(2));
-    t.widget<ReaderMenu>(find.byType(ReaderMenu)).onSeek(info.pages - 1);
+    t.widget<NovelMenu>(find.byType(NovelMenu)).onSeek(info.pages - 1);
     await r.settle();
     expect(r.text, contains('第4之39句'));
-    expect(t.widget<ReaderMenu>(find.byType(ReaderMenu)).info!.page, info.pages - 1);
+    expect(t.widget<NovelMenu>(find.byType(NovelMenu)).info!.page, info.pages - 1);
     await r.end();
   });
 
@@ -295,15 +295,15 @@ void main() {
     final s = [for (var i = 0; i < 6000; i++) '第$i句，没有章节的小说正文内容。'].join('\n');
     final r = await NovelReader.start(t, utf8.encode(s));
     await r.open();
-    expect(find.text('0%'), findsOneWidget);
+    expect(find.text('看到 0%'), findsOneWidget);
     expect(find.text('目录'), findsNothing);
     expect(find.text('书签'), findsOneWidget);
-    t.widget<ReaderMenu>(find.byType(ReaderMenu)).onSeek(500);
+    t.widget<NovelMenu>(find.byType(NovelMenu)).onSeek(500);
     await r.settle();
-    expect(t.widget<ReaderMenu>(find.byType(ReaderMenu)).info!.now, anyOf('49%', '50%'));
+    expect(t.widget<NovelMenu>(find.byType(NovelMenu)).info!.now, anyOf('49%', '50%'));
     final n = int.parse(RegExp(r'第(\d+)句').firstMatch(r.text)![1]!);
     expect(n, inInclusiveRange(2900, 3150));
-    if (t.widget<ReaderMenu>(find.byType(ReaderMenu)).visible) await r.tap(middle);
+    if (t.widget<NovelMenu>(find.byType(NovelMenu)).visible) await r.tap(middle);
     // 连着翻，跨过几段都不断
     var last = [for (final m in RegExp(r'第(\d+)句').allMatches(r.text)) int.parse(m[1]!)].last;
     for (var i = 0; i < 45; i++) {
@@ -382,18 +382,18 @@ void main() {
     await r.tapText('目录');
     expect(find.bySemanticsLabel('还没有书签'), findsNothing);
     await r.tapText('书签');
-    expect(find.text('第2章 名字2'), findsNWidgets(2));
-    expect(find.text('本章 0%'), findsOneWidget);
+    expect(find.textContaining('第2章 · '), findsNWidgets(2));
+    expect(find.text('第2章 · 0%'), findsOneWidget);
     expect(find.text('第2之0句，这里是用来测试的一段正文，写得长一些才会换行。'), findsOneWidget);
     await t.tap(find.bySemanticsLabel('删除书签').first);
     await r.settle();
-    expect(find.text('第2章 名字2'), findsOneWidget);
+    expect(find.textContaining('第2章 · '), findsOneWidget);
     expect(find.text('已删除书签'), findsOneWidget);
     expect(await marks(), hasLength(1));
     await r.tapText('撤销');
     expect(find.text('已删除书签'), findsNothing);
     expect((await marks()).first, late); // 回到原来的位置
-    await t.tap(find.text('第2章 名字2').first);
+    await t.tap(find.textContaining('第2章 · ').first);
     await r.settle(10);
     expect(r.shows(late.page), isTrue);
     expect((await r.stored()).chapter, 1);
@@ -432,13 +432,13 @@ void main() {
     await r.tapText('GBK');
     await r.tap(const Offset(195, 60));
     expect((await marks()).single, k);
-    if (!t.widget<ReaderMenu>(find.byType(ReaderMenu)).visible) await r.tap(middle);
+    if (!t.widget<NovelMenu>(find.byType(NovelMenu)).visible) await r.tap(middle);
     expect(tip('加书签'), findsOneWidget);
     await r.tapText('目录');
     await r.tapText('书签');
-    await t.tap(find.textContaining('本章'));
+    await t.tap(find.textContaining(RegExp(r' · \d+%$')));
     await r.settle(10);
-    if (!t.widget<ReaderMenu>(find.byType(ReaderMenu)).visible) await r.tap(middle);
+    if (!t.widget<NovelMenu>(find.byType(NovelMenu)).visible) await r.tap(middle);
     expect(tip('取消书签'), findsOneWidget);
     await r.end();
   });
@@ -456,6 +456,43 @@ void main() {
     r.screen.onKey!(-1);
     await r.settle();
     expect(r.text, startsWith('第1章'));
+    await r.end();
+  });
+
+  test('章节名拆成编号和名字，回目两句各占一行', () {
+    expect(splitTitle('第233话 招降'), (number: '第233话', name: '招降'));
+    expect(splitTitle('第一章陨落的天才'), (number: '第一章', name: '陨落的天才'));
+    expect(splitTitle('第一章'), (number: null, name: '第一章'));
+    expect(splitTitle('楔子'), (number: null, name: '楔子'));
+    expect((onlyNumber('第一回'), onlyNumber('第一回 土不制水'), onlyNumber('楔子')), (true, false, false));
+    expect(breakCouplet('灵根育孕源流出 心性修持大道生'), '灵根育孕源流出\n心性修持大道生');
+    expect(breakCouplet('他来了 又走了很远'), '他来了 又走了很远');
+  });
+
+  test('注释里取出被注的词', () {
+    expect(splitNote('赵千里：即赵伯驹。'), (title: '赵千里', text: '即赵伯驹。'));
+    expect(splitNote('[3] 赵千里: 南宋画家'), (title: '赵千里', text: '南宋画家'));
+    expect(splitNote('①铁公祠：在大明湖边'), (title: '铁公祠', text: '在大明湖边'));
+    for (final s in ['南宋画家，擅长青绿山水：有名。', '注：见上文', '注释一：说明', 'https://a.b/c', '没有冒号']) {
+      expect(splitNote(s), (title: '注释', text: s));
+    }
+  });
+
+  testWidgets('拖进度条：只改数字，松手才跳', (t) async {
+    phone(t);
+    final r = await NovelReader.start(t, book);
+    await r.open(chapter: 1);
+    final before = r.text, bar = t.getRect(find.byType(PageSlider));
+    final g = await t.startGesture(bar.center);
+    await g.moveBy(const Offset(40, 0));
+    await g.moveTo(bar.centerRight);
+    await r.settle(2);
+    final info = t.widget<NovelMenu>(find.byType(NovelMenu)).info!;
+    expect((info.dragging, info.page), (true, info.pages - 1));
+    expect(r.text, before);
+    await g.up();
+    await r.settle();
+    expect(r.text, contains('第2之39句'));
     await r.end();
   });
 }

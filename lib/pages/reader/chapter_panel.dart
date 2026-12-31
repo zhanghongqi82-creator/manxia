@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../comic/comic_file.dart';
 import '../../data/db.dart';
 import '../../data/library.dart';
+import '../../ui/chapter_title.dart';
 import '../../ui/controls.dart';
 import '../../ui/icons.dart';
 import '../../ui/monster.dart';
@@ -61,7 +62,7 @@ class _Frame extends StatelessWidget {
   Widget build(BuildContext context) => Panel(
     // 到屏幕下边为止，和设计稿一样露出上面约三分之一
     height: MediaQuery.sizeOf(context).height * 574 / 844,
-    color: context.colors.dark ? const Color(0xFF241646) : null,
+    color: context.colors.dark ? AppColors.panel : null,
     padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
     child: child,
   );
@@ -174,13 +175,17 @@ class _BookmarksState extends ConsumerState<_Bookmarks> {
       return;
     }
     if (!mounted) return;
-    showToast(context, '已删除书签', onUndo: () async {
-      try {
-        await library.undoRemoveBookmark(k);
-      } on Exception {
-        if (mounted) showToast(context, '没有恢复，请重试');
-      }
-    });
+    showToast(
+      context,
+      '已删除书签',
+      onUndo: () async {
+        try {
+          await library.undoRemoveBookmark(k);
+        } on Exception {
+          if (mounted) showToast(context, '没有恢复，请重试');
+        }
+      },
+    );
   }
 
   @override
@@ -457,6 +462,7 @@ class _BookmarkTileState extends State<_BookmarkTile> {
 /// 面板上次要的字。
 Color _soft(BuildContext context) => context.colors.dark ? AppColors.textOnGlass : context.colors.textSecondary;
 
+/// 小说的书签（12-41）：一张卡片，那一句正文在上，第几章和位置在下。
 class _BookmarkRow extends StatelessWidget {
   const _BookmarkRow(this.label, {required this.onTap, required this.onRemove, super.key});
   final BookmarkLabel label;
@@ -465,54 +471,65 @@ class _BookmarkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (:title, :place, :text) = label;
-    Widget line(String s, TextStyle style) => Text(s, style: style, maxLines: 1, overflow: TextOverflow.ellipsis);
-    final quiet = AppText.small.copyWith(color: _soft(context));
-    return Row(
-      children: [
-        Expanded(
-          child: Semantics(
-            container: true,
-            button: true,
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: onTap,
-              child: Container(
-                constraints: const BoxConstraints(minHeight: AppSpace.touch),
-                alignment: Alignment.centerLeft,
-                padding: const EdgeInsets.fromLTRB(AppSpace.m, AppSpace.s, AppSpace.xs, AppSpace.s),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (title.isNotEmpty) line(title, AppText.body.copyWith(color: context.colors.text)),
-                    if (text != null)
-                      FutureBuilder(
-                        future: text,
-                        // 没读到时留一行空的，读到了不会跳
-                        builder: (_, s) =>
-                            line(s.data ?? '', title.isEmpty ? AppText.body.copyWith(color: context.colors.text) : quiet),
+    final colors = context.colors;
+    final style = AppText.bodyMedium.copyWith(height: 22 / 16, color: colors.text);
+    final at = [splitTitle(title).number ?? title, place].where((s) => s.isNotEmpty).join(' · ');
+    // 没读到时先占两行，读到了不会跳
+    final two = MediaQuery.textScalerOf(context).scale(16) * 22 / 16 * 2;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(AppSpace.xs, 0, AppSpace.xs, AppSpace.m),
+      decoration: BoxDecoration(color: const Color(0x12FFFFFF), borderRadius: BorderRadius.circular(24)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              container: true,
+              button: true,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 14, AppSpace.xs, 14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        height: two,
+                        child: FutureBuilder(
+                          future: text,
+                          builder: (_, s) =>
+                              Text(s.data ?? '', style: style, maxLines: 2, overflow: TextOverflow.ellipsis),
+                        ),
                       ),
-                    if (place.isNotEmpty) line(place, AppText.caption.copyWith(color: _soft(context))),
-                  ],
+                      const SizedBox(height: 10),
+                      Text(
+                        at,
+                        style: AppText.caption.copyWith(color: _soft(context)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        Semantics(
-          container: true,
-          button: true,
-          label: '删除书签',
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onRemove,
-            child: const SizedBox.square(
-              dimension: AppSpace.touch,
-              child: Center(child: AppIcon(AppIcons.close, size: 20)),
+          Semantics(
+            container: true,
+            button: true,
+            label: '删除书签',
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onRemove,
+              child: SizedBox.square(
+                dimension: AppSpace.touch,
+                child: Center(child: AppIcon(AppIcons.close, size: 24, color: _soft(context))),
+              ),
             ),
           ),
-        ),
-      ],
+          const SizedBox(width: 6),
+        ],
+      ),
     );
   }
 }
@@ -539,11 +556,22 @@ class _ChaptersState extends State<_Chapters> {
   double get _card => max(96.0, 34 + _cardText.scale(20) + _cardText.scale(38));
   TextScaler get _cardText => MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.5);
 
+  double get _group => 26 + MediaQuery.textScalerOf(context).scale(20);
+
+  /// 下面还有章节的是卷名，用小字分组（12-44）。
+  bool _isGroup(int i) => i + 1 < _count && widget.chapters[i + 1].level > widget.chapters[i].level;
+
+  double _heightOf(int i) => i == widget.current ? _card : (_isGroup(i) ? _group : _row);
+
   /// 让当前章停在列表上方约三分之一处。
   double _offset(double view) {
-    final current = widget.current;
-    final total = _count * _row + (current == null ? 0 : _card - _row);
-    return (_at(current ?? (_reversed ? _count - 1 : 0)) * _row - view * .3).clamp(0, max(0, total - view)).toDouble();
+    final to = _at(widget.current ?? (_reversed ? _count - 1 : 0));
+    var total = 0.0, before = 0.0;
+    for (var row = 0; row < _count; row++) {
+      if (row == to) before = total;
+      total += _heightOf(_at(row));
+    }
+    return (before - view * .3).clamp(0, max(0, total - view)).toDouble();
   }
 
   @override
@@ -572,7 +600,7 @@ class _ChaptersState extends State<_Chapters> {
           builder: (_, box) => ListView.builder(
             controller: _scroll ??= ScrollController(initialScrollOffset: _offset(box.maxHeight)),
             padding: EdgeInsets.only(bottom: _listBottom(context)),
-            itemExtentBuilder: (i, _) => i >= _count ? null : (_at(i) == widget.current ? _card : _row),
+            itemExtentBuilder: (i, _) => i >= _count ? null : _heightOf(_at(i)),
             itemCount: _count,
             itemBuilder: (_, i) => _at(i) == widget.current ? _now(_at(i)) : _line(_at(i)),
           ),
@@ -581,9 +609,9 @@ class _ChaptersState extends State<_Chapters> {
     ],
   );
 
-  /// 下一级往里缩（11-03）。
+  /// 卷名下面的章节和普通章节对齐，再下一级才往里缩。
   EdgeInsets _inset(ChapterInfo c, double gap) =>
-      EdgeInsets.fromLTRB(c.level * AppSpace.xxl, gap / 2, 0, gap / 2);
+      EdgeInsets.fromLTRB(max(0, c.level - 1) * AppSpace.xxl, gap / 2, 0, gap / 2);
 
   Widget _line(int i) {
     final c = widget.chapters[i], colors = context.colors;
@@ -595,6 +623,7 @@ class _ChaptersState extends State<_Chapters> {
       ComicProblem.noImages => '没有图片',
       ComicProblem.noSpace => '空间不足',
     };
+    final group = _isGroup(i);
     // 看过的、打不开的颜色淡一些
     final read = i < (widget.current ?? 0);
     return Semantics(
@@ -604,17 +633,21 @@ class _ChaptersState extends State<_Chapters> {
         behavior: HitTestBehavior.opaque,
         onTap: reason != null ? null : () => widget.onPick(i),
         child: Padding(
-          padding: _inset(c, 2) + const EdgeInsets.symmetric(horizontal: 18),
+          padding: _inset(c, 2) + EdgeInsets.fromLTRB(18, 0, 18, group ? 4 : 0),
           child: Row(
+            // 卷名靠近它下面的章节
+            crossAxisAlignment: group ? CrossAxisAlignment.end : CrossAxisAlignment.center,
             children: [
               Expanded(
                 child: Text(
                   c.title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: AppText.bodyMedium.copyWith(
-                    color: reason != null ? colors.disabled : (read ? _soft(context) : colors.text),
-                  ),
+                  style: group
+                      ? AppText.smallMedium.copyWith(color: colors.accent)
+                      : AppText.bodyMedium.copyWith(
+                          color: reason != null ? colors.disabled : (read ? _soft(context) : colors.text),
+                        ),
                 ),
               ),
               if (reason != null) ...[
@@ -631,8 +664,7 @@ class _ChaptersState extends State<_Chapters> {
   /// 正在看的这一章：整块紫色，“第几章”小字在上，名字大字在下。
   Widget _now(int i) {
     final c = widget.chapters[i];
-    final parts = _numbered.firstMatch(c.title);
-    final name = parts?.group(2) ?? c.title;
+    final (:number, :name) = splitTitle(c.title);
     return Semantics(
       button: true,
       selected: true,
@@ -647,11 +679,7 @@ class _ChaptersState extends State<_Chapters> {
           child: DecoratedBox(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(24),
-              gradient: const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Color(0xFF8655D8), Color(0xFF6E3BC2)],
-              ),
+              gradient: AppColors.chosen,
               boxShadow: const [BoxShadow(color: Color(0x4D08031A), offset: Offset(0, 8), blurRadius: 18)],
             ),
             child: Padding(
@@ -665,9 +693,9 @@ class _ChaptersState extends State<_Chapters> {
                         mainAxisAlignment: MainAxisAlignment.center,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          if (parts != null)
+                          if (number != null)
                             Text(
-                              parts.group(1)!,
+                              number,
                               style: AppText.smallMedium.copyWith(color: AppColors.text),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -696,7 +724,4 @@ class _ChaptersState extends State<_Chapters> {
       ),
     );
   }
-
-  /// “第233话 招降”拆成“第233话”和“招降”。
-  static final _numbered = RegExp(r'^(第\s*[0-9０-９零〇一二三四五六七八九十百千两]+\s*[话話章回卷集节節部篇])[\s:：\-—_.、]*(\S.*)$');
 }

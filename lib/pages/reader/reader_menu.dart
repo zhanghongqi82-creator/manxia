@@ -1,9 +1,9 @@
 import 'dart:math';
+import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
 
 import '../../ui/controls.dart';
-import '../../ui/glass.dart';
 import '../../ui/icons.dart';
 import '../../ui/tokens.dart';
 
@@ -21,7 +21,6 @@ class ReaderInfo {
     required this.pages,
     required this.previous,
     required this.next,
-    this.novel = false,
     this.percent = false,
   });
   final String chapter;
@@ -40,10 +39,7 @@ class ReaderInfo {
   /// 前后能打开的章节；空表示没有。
   final int? previous, next;
 
-  /// 小说没有切换阅读方式，改成“文字”（10-05）。
-  final bool novel;
-
-  /// 没有章节或章节特别长的小说用百分比（10-09），这时 [pages] 是 [percentSteps]。
+  /// 没有章节或章节特别长的小说用百分比（12-37），这时 [pages] 是 [percentSteps]。
   final bool percent;
   static const percentSteps = 1001;
 
@@ -53,71 +49,128 @@ class ReaderInfo {
   String get bubble => percent ? now : '$now / $total';
 }
 
-/// 小说的顶部和底部菜单，V3 换成新样子；漫画用 ComicMenu。空白处不挡漫画的点击。
-class ReaderMenu extends StatefulWidget {
-  const ReaderMenu({
+/// 菜单的一套颜色。漫画一直用 [dark]；小说跟着背景换（12-34、12-36）。
+class MenuSkin {
+  const MenuSkin({
+    required this.surface,
+    required this.text,
+    required this.quiet,
+    required this.accent,
+    required this.fill,
+    required this.onFill,
+    required this.block,
+    required this.shade,
+  });
+
+  /// 磨砂面板、字、次要的字。
+  final Color surface, text, quiet;
+
+  /// 打开的图标、进度条填满的部分，和上面的字。
+  final Color accent, fill, onFill;
+
+  /// 图标和进度条的底。
+  final Color block;
+
+  /// 顶部渐暗用的颜色。
+  final Color shade;
+
+  static const dark = MenuSkin(
+    surface: Color(0xD62B1C55),
+    text: AppColors.text,
+    quiet: AppColors.textOnGlass,
+    accent: AppColors.accent,
+    fill: AppColors.accent,
+    onFill: AppColors.onAccent,
+    block: Color(0x29FFFFFF),
+    shade: Color(0xFF0A051A),
+  );
+  static const cream = MenuSkin(
+    surface: Color(0xEBFFF8EA),
+    text: Color(0xFF3B2E22),
+    quiet: Color(0xFF3B2E22),
+    accent: Color(0xFF6E3BC2),
+    fill: Color(0xFF7A48CC),
+    onFill: Colors.white,
+    block: Color(0x243B2E22),
+    shade: Color(0xFFF4E7CF),
+  );
+  static const white = MenuSkin(
+    surface: Color(0xEBF1ECFA),
+    text: Color(0xFF221A33),
+    quiet: Color(0xFF5C5270),
+    accent: Color(0xFF6E3BC2),
+    fill: Color(0xFF7A48CC),
+    onFill: Colors.white,
+    block: Color(0x24221A33),
+    shade: Color(0xFFFFFFFF),
+  );
+}
+
+/// 书签和亮度，漫画、小说都一样。
+typedef MenuControls = ({
+  bool bookmarked,
+  VoidCallback onBookmark,
+
+  /// 滑块的位置，0 到 1。
+  double brightness,
+  bool followPhone,
+  VoidCallback onBrightnessOpen,
+
+  /// 空是跟随系统；拖动过程中不保存。
+  void Function(double? v, {required bool save}) onBrightness,
+});
+
+/// 阅读时顶部和底部的菜单。空白处不挡正文的点击。
+class MenuFrame extends StatefulWidget {
+  const MenuFrame({
     required this.visible,
     required this.title,
-    required this.info,
+    required this.subtitle,
+    required this.bar,
+    required this.actions,
+    required this.controls,
     required this.onTouch,
-    required this.onDrag,
-    required this.onSeek,
-    required this.onChapter,
-    required this.onChapters,
-    required this.bookmarked,
-    required this.onBookmark,
-    required this.onMode,
-    required this.brightness,
-    required this.followPhone,
-    required this.onBrightnessOpen,
-    required this.onBrightness,
-    this.tone = GlassTone.auto,
-    this.shade = const Color(0xFF000000),
+    this.skin = MenuSkin.dark,
+    this.seeking = false,
+    this.radius = 34,
     super.key,
   });
   final bool visible;
   final String title;
-  final ReaderInfo? info;
+
+  /// 空表示内容还没准备好，这时只有顶栏。
+  final String? subtitle;
+
+  /// 底栏上面的进度条，和下面的一排按钮。
+  final Widget? bar;
+  final List<Widget> actions;
+  final MenuControls controls;
   final VoidCallback onTouch;
-  final ValueChanged<int> onDrag, onSeek, onChapter;
-  final VoidCallback onChapters, onMode;
+  final MenuSkin skin;
 
-  /// 这一页加了书签没有；点一下加上或取消（10-15）。
-  final bool bookmarked;
-  final VoidCallback onBookmark;
+  /// 正在拖漫画的缩略图条：背后压暗，顶栏让开。
+  final bool seeking;
 
-  /// 滑块的位置，0 到 1。
-  final double brightness;
-  final bool followPhone;
-  final VoidCallback onBrightnessOpen;
-
-  /// 空是跟随系统；拖动过程中不保存。
-  final void Function(double? v, {required bool save}) onBrightness;
-
-  /// 漫画按画面明暗自动切换；小说背景是纯色，直接指定。
-  final GlassTone tone;
-
-  /// 顶部渐暗用的颜色。
-  final Color shade;
+  /// 底栏的圆角。
+  final double radius;
   @override
-  State<ReaderMenu> createState() => _ReaderMenuState();
+  State<MenuFrame> createState() => _MenuFrameState();
 }
 
-class _ReaderMenuState extends State<ReaderMenu> {
+class _MenuFrameState extends State<MenuFrame> {
   late var _mounted = widget.visible;
-  final _thumb = LayerLink();
 
-  /// 亮度条替换页码进度条；收起菜单再打开，先显示页码。
-  var _light = false, _lightDragging = false;
+  /// 亮度条替换进度条；收起菜单再打开，先显示进度条。
+  var _light = false;
 
-  /// 状态栏和导航栏隐藏后系统会报 0，记住最大值，菜单淡出时就不会跳。
+  /// 状态栏和导航栏隐藏后系统会报 0，记住最大值，菜单收起时就不会跳。
   var _top = 0.0, _bottom = 0.0;
 
   @override
-  void didUpdateWidget(ReaderMenu old) {
+  void didUpdateWidget(MenuFrame old) {
     super.didUpdateWidget(old);
     if (widget.visible) _mounted = true;
-    if (widget.visible && !old.visible) _light = _lightDragging = false;
+    if (widget.visible && !old.visible) _light = false;
   }
 
   @override
@@ -125,7 +178,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
     _top = max(_top, MediaQuery.viewPaddingOf(context).top);
     _bottom = max(_bottom, MediaQuery.viewPaddingOf(context).bottom);
     if (!_mounted) return const SizedBox.shrink();
-    final info = widget.info;
+    final skin = widget.skin, bar = widget.bar;
     return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3, // 再大，四个按钮的字在小屏上就放不进一行
       child: IgnorePointer(
@@ -133,425 +186,375 @@ class _ReaderMenuState extends State<ReaderMenu> {
         child: Listener(
           behavior: HitTestBehavior.deferToChild,
           onPointerDown: (_) => widget.onTouch(),
-          child: TweenAnimationBuilder<double>(
-            tween: Tween(begin: widget.visible ? 0 : 1, end: widget.visible ? 1 : 0),
-            duration: motion(context, 200),
-            onEnd: () {
-              if (!widget.visible) setState(() => _mounted = false);
-            },
-            builder: (_, v, child) => Opacity(opacity: v, child: child),
-            child: Stack(
-              children: [
-                Positioned(left: 0, right: 0, top: 0, child: _shade()),
-                Positioned(
-                  left: AppSpace.l,
-                  right: AppSpace.l,
-                  top: _top + AppSpace.xs,
-                  child: _group(_header(info)),
-                ),
-                if (info != null)
-                  Positioned(
-                    left: AppSpace.l,
-                    right: AppSpace.l,
-                    bottom: readerMenuBottom(_bottom),
-                    child: _group(
-                      Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _light ? _lightBar() : _progress(info),
-                          const SizedBox(height: AppSpace.s),
-                          _actions(info),
-                        ],
-                      ),
-                    ),
-                  ),
-                if (info != null && info.dragging)
-                  CompositedTransformFollower(
-                    link: _thumb,
-                    targetAnchor: Alignment.topCenter,
-                    followerAnchor: Alignment.bottomCenter,
-                    offset: const Offset(0, -22),
-                    child: AppGlass(
-                      radius: 24,
-                      tone: _tone,
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: AppSpace.touch),
-                        child: Center(
-                          widthFactor: 1,
-                          heightFactor: 1,
-                          child: Text(info.bubble, style: AppText.title),
+          child: DefaultTextStyle.merge(
+            style: TextStyle(color: skin.text),
+            child: IconTheme.merge(
+              data: IconThemeData(color: skin.text),
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: widget.visible ? 0 : 1, end: widget.visible ? 1 : 0),
+                duration: motion(context, 220),
+                curve: Curves.easeOutCubic,
+                onEnd: () {
+                  if (!widget.visible) setState(() => _mounted = false);
+                },
+                builder: (_, v, _) => Stack(
+                  children: [
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: AnimatedOpacity(
+                          opacity: widget.seeking ? 1 : 0,
+                          duration: motion(context, 160),
+                          child: const ColoredBox(color: Color(0x800B0418)),
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  GlassTone get _tone => widget.tone;
-
-  /// 指定了明暗就不用看背后的画面。
-  Widget _group(Widget child) => _tone == GlassTone.auto ? GlassGroup(child: child) : child;
-
-  Widget _shade() => IgnorePointer(
-    child: Container(
-      height: _top + 68,
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [for (final a in const [.72, .55, 0.0]) widget.shade.withValues(alpha: a)],
-          stops: const [0, .4, 1],
-        ),
-      ),
-    ),
-  );
-
-  Widget _header(ReaderInfo? info) => Row(
-    children: [
-      AppGlassIconButton(
-        icon: const AppIcon(AppIcons.back),
-        label: '返回书架',
-        tone: _tone,
-        onTap: () => Navigator.maybePop(context),
-      ),
-      const SizedBox(width: AppSpace.m),
-      Expanded(
-        child: Align(
-         alignment: Alignment.centerLeft,
-         child: AppGlass(
-          radius: 24,
-          tone: _tone,
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: AppSpace.touch, maxWidth: 240),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(widget.title, style: AppText.bodyMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-                if (info != null && !info.single)
-                  Text(info.chapter, style: AppText.caption, maxLines: 1, overflow: TextOverflow.ellipsis),
-              ],
-            ),
-          ),
-        )),
-      ),
-      if (info != null) ...[
-        const SizedBox(width: AppSpace.m),
-        AppGlassIconButton(
-          icon: AppIcon(widget.bookmarked ? AppIcons.bookmarked : AppIcons.bookmark),
-          label: widget.bookmarked ? '取消书签' : '加书签',
-          tone: _tone,
-          onTap: widget.onBookmark,
-        ),
-        const SizedBox(width: AppSpace.m),
-        _lightButton(),
-      ],
-    ],
-  );
-
-  Widget _lightButton() {
-    void toggle() {
-      if (!_light) widget.onBrightnessOpen();
-      setState(() => _light = !_light);
-    }
-
-    if (!_light) {
-      return AppGlassIconButton(
-        icon: const AppIcon(AppIcons.brightness),
-        label: '亮度',
-        tone: _tone,
-        onTap: toggle,
-      );
-    }
-    return Semantics(
-      button: true,
-      selected: true,
-      label: '亮度',
-      child: GestureDetector(
-        onTap: toggle,
-        child: Container(
-          width: AppSpace.touch,
-          height: AppSpace.touch,
-          alignment: Alignment.center,
-          decoration: ShapeDecoration(color: AppColors.accent.withValues(alpha: .92), shape: const CircleBorder()),
-          child: const AppIcon(AppIcons.brightness, color: AppColors.onAccent),
-        ),
-      ),
-    );
-  }
-
-  Widget _lightBar() => AppGlass(
-    radius: 25,
-    tone: _tone,
-    padding: const EdgeInsets.only(left: AppSpace.xl, right: AppSpace.s),
-    child: Row(
-      children: [
-        const AppIcon(AppIcons.brightness, size: 20),
-        const SizedBox(width: AppSpace.s),
-        Expanded(
-          child: GlassSlider(
-            value: widget.brightness,
-            dragging: _lightDragging,
-            label: '亮度',
-            text: (v) => '${(v * 100).round()}%',
-            step: .1,
-            onDrag: (v) {
-              setState(() => _lightDragging = true);
-              widget.onBrightness(v, save: false);
-            },
-            onEnd: (v) {
-              setState(() => _lightDragging = false);
-              widget.onBrightness(v, save: true);
-            },
-          ),
-        ),
-        const SizedBox(width: AppSpace.s),
-        _followPhone(),
-      ],
-    ),
-  );
-
-  Widget _followPhone() {
-    final on = widget.followPhone;
-    return Semantics(
-      button: true,
-      selected: on,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => widget.onBrightness(null, save: true),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: AppSpace.touch),
-          child: Builder(
-            builder: (context) {
-              final color = DefaultTextStyle.of(context).style.color ?? AppColors.text;
-              return Center(
-                widthFactor: 1,
-                heightFactor: 1,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.m, vertical: 6),
-                  decoration: ShapeDecoration(
-                    color: on ? AppColors.accent : null,
-                    shape: StadiumBorder(side: BorderSide(color: on ? AppColors.accent : color.withValues(alpha: .42))),
-                  ),
-                  child: Text('跟随系统', style: AppText.caption.copyWith(color: on ? AppColors.onAccent : color)),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 0,
+                      child: Opacity(opacity: v, child: _shade()),
+                    ),
+                    Positioned(
+                      left: 14,
+                      right: 14,
+                      top: _top + AppSpace.s,
+                      child: FractionalTranslation(
+                        translation: Offset(0, (v - 1) * 2.4),
+                        child: AnimatedSlide(
+                          offset: Offset(0, widget.seeking ? -2.4 : 0),
+                          duration: motion(context, 180),
+                          curve: Curves.easeOut,
+                          child: _header(),
+                        ),
+                      ),
+                    ),
+                    if (bar != null)
+                      Positioned(
+                        left: 14,
+                        right: 14,
+                        bottom: readerMenuBottom(_bottom),
+                        child: FractionalTranslation(
+                          translation: Offset(0, (1 - v) * 1.5),
+                          child: Frosted(
+                            radius: widget.radius,
+                            color: skin.surface,
+                            child: AnimatedSize(
+                              duration: motion(context, 180),
+                              curve: Curves.easeOut,
+                              alignment: Alignment.bottomCenter,
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _light
+                                      ? Padding(padding: const EdgeInsets.fromLTRB(20, 22, 20, 20), child: _lightBar())
+                                      : bar,
+                                  Padding(
+                                    padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+                                    child: Row(children: widget.actions),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
                 ),
-              );
-            },
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _progress(ReaderInfo info) => AppGlass(
-    radius: 25,
-    tone: _tone,
-    padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
-    child: Row(
-      children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 28),
-          child: Text(info.now, style: AppText.smallMedium),
-        ),
-        const SizedBox(width: AppSpace.s),
-        Expanded(
-          child: PageSlider(
-            page: info.page,
-            pages: info.pages,
-            dragging: info.dragging,
-            percent: info.percent,
-            thumb: _thumb,
-            onDrag: widget.onDrag,
-            onSeek: widget.onSeek,
-          ),
-        ),
-        const SizedBox(width: AppSpace.s),
-        ConstrainedBox(
-          constraints: const BoxConstraints(minWidth: 28),
-          child: Text(info.total, style: AppText.small, textAlign: TextAlign.right),
-        ),
-      ],
-    ),
-  );
-
-  Widget _actions(ReaderInfo info) => AppGlass(
-    radius: 33,
-    tone: _tone,
-    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s, vertical: AppSpace.xs),
-    child: _actionRow(info),
-  );
-
-  Widget _actionRow(ReaderInfo info) {
-    Widget item(AppIcons icon, String text, VoidCallback? onTap) => Expanded(
-      child: Semantics(
-        button: true,
-        enabled: onTap != null,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onTap,
-          child: Opacity(
-            opacity: onTap == null ? .4 : 1,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 56),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  AppIcon(icon),
-                  const SizedBox(height: AppSpace.xs),
-                  Text(text, style: AppText.caption),
-                ],
               ),
             ),
           ),
         ),
       ),
     );
-    VoidCallback? to(int? chapter) => chapter == null ? null : () => widget.onChapter(chapter);
+  }
+
+  Widget _shade() => IgnorePointer(
+    child: Container(
+      height: _top + 66,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            for (final a in const [.88, .6, 0.0]) widget.skin.shade.withValues(alpha: a),
+          ],
+          stops: const [0, .45, 1],
+        ),
+      ),
+    ),
+  );
+
+  Widget _header() {
+    final subtitle = widget.subtitle, c = widget.controls;
+    return Frosted(
+      radius: 30,
+      color: widget.skin.surface,
+      child: Padding(
+        padding: const EdgeInsets.all(6),
+        child: Row(
+          children: [
+            _icon(AppIcons.back, '返回书架', () => Navigator.maybePop(context)),
+            const SizedBox(width: AppSpace.xs),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    widget.title,
+                    style: AppText.bodyMedium.copyWith(height: 22 / 16),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (subtitle != null)
+                    Text(
+                      subtitle,
+                      style: AppText.caption.copyWith(color: widget.skin.quiet),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                ],
+              ),
+            ),
+            if (subtitle != null) ...[
+              const SizedBox(width: AppSpace.xs),
+              _icon(AppIcons.bookmarked, c.bookmarked ? '取消书签' : '加书签', c.onBookmark, on: c.bookmarked),
+              _icon(AppIcons.brightness, '亮度', () {
+                if (!_light) c.onBrightnessOpen();
+                setState(() => _light = !_light);
+              }, on: _light),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// 打开时图标变紫，底下多一块圆，不只靠颜色区分。
+  Widget _icon(AppIcons icon, String label, VoidCallback onTap, {bool? on}) => Semantics(
+    selected: on,
+    child: RoundButton(
+      icon,
+      label: label,
+      color: on ?? false ? widget.skin.block : Colors.transparent,
+      iconColor: on ?? false ? widget.skin.accent : widget.skin.text,
+      onTap: onTap,
+    ),
+  );
+
+  Widget _lightBar() {
+    final skin = widget.skin, c = widget.controls;
     return Row(
-        children: [
-          if (!info.single) ...[
-            item(AppIcons.previousChapter, '上一章', to(info.previous)),
-            item(AppIcons.chapters, '目录', widget.onChapters),
-          ] else
-            item(AppIcons.bookmark, '书签', widget.onChapters),
-          if (info.novel)
-            item(AppIcons.letters, '文字', widget.onMode)
-          else
-            info.scroll ? item(AppIcons.scroll, '上下滚动', widget.onMode) : item(AppIcons.paged, '左右翻页', widget.onMode),
-          if (!info.single) item(AppIcons.nextChapter, '下一章', to(info.next)),
-        ],
+      children: [
+        Expanded(
+          child: LightBar(
+            value: c.brightness,
+            skin: skin,
+            onDrag: (v) => c.onBrightness(v, save: false),
+            onEnd: (v) => c.onBrightness(v, save: true),
+          ),
+        ),
+        const SizedBox(width: AppSpace.m),
+        Semantics(
+          button: true,
+          selected: c.followPhone,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => c.onBrightness(null, save: true),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: AppSpace.s),
+              decoration: ShapeDecoration(color: c.followPhone ? skin.fill : skin.block, shape: const StadiumBorder()),
+              child: Center(
+                widthFactor: 1,
+                heightFactor: 1,
+                child: Text(
+                  '跟随系统',
+                  style: AppText.smallMedium.copyWith(color: c.followPhone ? skin.onFill : skin.text),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-/// 只管当前这一章；拖动时不换页，松手才跳。只有一页时不可用。
-class PageSlider extends StatelessWidget {
-  const PageSlider({
-    required this.page,
-    required this.pages,
-    required this.dragging,
-    required this.thumb,
-    required this.onDrag,
-    required this.onSeek,
-    this.percent = false,
-    super.key,
-  });
-  final bool percent;
-  final int page, pages;
-  final bool dragging;
-  final LayerLink thumb;
-  final ValueChanged<int> onDrag, onSeek;
+/// 底栏的一个按钮，不给 [onTap] 就是变淡、不能点。
+class MenuAction extends StatelessWidget {
+  const MenuAction(this.icon, this.text, this.onTap, {super.key});
+  final AppIcons icon;
+  final String text;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) => Expanded(
+    child: Semantics(
+      button: true,
+      enabled: onTap != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Opacity(
+          opacity: onTap == null ? .35 : 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 56),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                AppIcon(icon),
+                const SizedBox(height: 3),
+                Text(text, style: AppText.caption, maxLines: 1),
+              ],
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/// 磨砂面板：背后的画面模糊以后透一点出来（DD-029）。
+class Frosted extends StatelessWidget {
+  const Frosted({required this.radius, required this.child, this.color = const Color(0xD62B1C55), super.key});
+  final double radius;
+  final Color color;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final last = max(1, pages - 1);
-    int at(double v) => (v * last).round();
-    return GlassSlider(
-      value: pages < 2 ? 0 : page / last,
-      dragging: dragging,
-      thumb: thumb,
-      label: '本章进度',
-      text: (v) => percent ? ReaderInfo.percentOf(at(v)) : '第 ${at(v) + 1} 页，共 $pages 页',
-      step: percent ? .05 : 1 / last,
-      onDrag: pages < 2 ? null : (v) => onDrag(at(v)),
-      onEnd: (v) => onSeek(at(v)),
+    final shape = BorderRadius.circular(radius);
+    return CustomPaint(
+      painter: _Shadow(radius),
+      child: ClipRRect(
+        borderRadius: shape,
+        child: BackdropFilter(
+          filter: ui.ImageFilter.blur(sigmaX: 14, sigmaY: 14, tileMode: TileMode.clamp),
+          child: ColoredBox(color: color, child: child),
+        ),
+      ),
     );
   }
 }
 
-/// 玻璃上的滑动条，值从 0 到 1。点一下也算拖动结束；不给 [onDrag] 就不可用。
-class GlassSlider extends StatelessWidget {
-  const GlassSlider({
+/// 面板是半透明的，阴影只画在面板外面，不然会透上来。
+class _Shadow extends CustomPainter {
+  const _Shadow(this.radius);
+  final double radius;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final panel = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius));
+    canvas
+      ..save()
+      ..clipPath(
+        Path()
+          ..fillType = PathFillType.evenOdd
+          ..addRect((Offset.zero & size).inflate(80))
+          ..addRRect(panel),
+      )
+      ..drawRRect(
+        panel.shift(const Offset(0, 14)),
+        Paint()
+          ..color = const Color(0x6608031A)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, Shadow.convertRadiusToSigma(32)),
+      )
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_Shadow old) => old.radius != radius;
+}
+
+/// 整条都能拖的滑动条的手势和读屏，值从 0 到 1；[inset] 是两端各留多少。
+/// 不给 [onDrag] 就不能动。
+class SlideArea extends StatelessWidget {
+  const SlideArea({
     required this.value,
-    required this.dragging,
     required this.label,
     required this.text,
     required this.step,
+    required this.inset,
     required this.onDrag,
     required this.onEnd,
-    this.thumb,
+    required this.builder,
     super.key,
   });
-  final double value, step;
-  final bool dragging;
+  final double value, step, inset;
   final String label;
 
   /// 读屏时怎么念这个值。
   final String Function(double) text;
   final ValueChanged<double>? onDrag;
   final ValueChanged<double> onEnd;
-  final LayerLink? thumb;
 
-  static const _thumbWidth = 38.0;
+  /// [at] 是现在这个值离左边多远。
+  final Widget Function(double at) builder;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final span = max(1.0, box.maxWidth - _thumbWidth);
-      final left = span * value;
-      double at(Offset p) => ((p.dx - _thumbWidth / 2) / span).clamp(0, 1).toDouble();
-      final active = onDrag != null;
-      final more = min(1.0, value + step), less = max(0.0, value - step);
-      // 浅玻璃上轨道用深色，否则看不见
-      final foreground = DefaultTextStyle.of(context).style.color ?? AppColors.text;
-      final handle = Container(
-        width: dragging ? _thumbWidth + 8 : _thumbWidth,
-        height: dragging ? 30 : 24,
-        decoration: ShapeDecoration(
-          color: dragging ? const Color(0x99FFFFFF) : AppColors.text,
-          shape: const StadiumBorder(),
-          shadows: const [BoxShadow(color: Color(0x38000000), offset: Offset(0, 2), blurRadius: 6)],
-        ),
-      );
+      final span = max(1.0, box.maxWidth - inset * 2);
+      double at(Offset p) => ((p.dx - inset) / span).clamp(0, 1).toDouble();
+      final more = min(1.0, value + step), less = max(0.0, value - step), drag = onDrag;
       return Semantics(
         slider: true,
         label: label,
         value: text(value),
         increasedValue: text(more),
         decreasedValue: text(less),
-        onIncrease: active ? () => onEnd(more) : null,
-        onDecrease: active ? () => onEnd(less) : null,
+        onIncrease: drag == null ? null : () => onEnd(more),
+        onDecrease: drag == null ? null : () => onEnd(less),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTapUp: active ? (d) => onEnd(at(d.localPosition)) : null,
-          onHorizontalDragStart: active ? (d) => onDrag!(at(d.localPosition)) : null,
-          onHorizontalDragUpdate: active ? (d) => onDrag!(at(d.localPosition)) : null,
-          onHorizontalDragEnd: active ? (_) => onEnd(value) : null,
-          onHorizontalDragCancel: active ? () => dragging ? onEnd(value) : null : null,
-          child: SizedBox(
-            height: AppSpace.touch,
-            child: Opacity(
-              opacity: active ? 1 : .4,
-              child: Stack(
-                alignment: Alignment.centerLeft,
-                clipBehavior: Clip.none,
-                children: [
-                  _line(box.maxWidth, foreground.withValues(alpha: .3)),
-                  _line(left + _thumbWidth / 2, AppColors.accent),
-                  Positioned(
-                    left: left - (dragging ? 4 : 0),
-                    child: thumb == null ? handle : CompositedTransformTarget(link: thumb!, child: handle),
-                  ),
-                ],
-              ),
-            ),
-          ),
+          onTapUp: drag == null ? null : (d) => onEnd(at(d.localPosition)),
+          onHorizontalDragStart: drag == null ? null : (d) => drag(at(d.localPosition)),
+          onHorizontalDragUpdate: drag == null ? null : (d) => drag(at(d.localPosition)),
+          onHorizontalDragEnd: drag == null ? null : (_) => onEnd(value),
+          child: builder(inset + span * value),
         ),
       );
     },
   );
+}
 
-  Widget _line(double width, Color color) => Container(
-    width: width,
-    height: 6,
-    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(3)),
+/// 亮度条（12-25）。
+class LightBar extends StatelessWidget {
+  const LightBar({
+    required this.value,
+    required this.onDrag,
+    required this.onEnd,
+    this.skin = MenuSkin.dark,
+    super.key,
+  });
+  final double value;
+  final MenuSkin skin;
+  final ValueChanged<double> onDrag, onEnd;
+
+  static const _height = 44.0;
+
+  @override
+  Widget build(BuildContext context) => SlideArea(
+    value: value,
+    label: '亮度',
+    text: (v) => '${(v * 100).round()}%',
+    step: .1,
+    inset: _height / 2,
+    onDrag: onDrag,
+    onEnd: onEnd,
+    builder: (at) => Container(
+      height: _height,
+      alignment: Alignment.centerLeft,
+      decoration: ShapeDecoration(color: skin.block, shape: const StadiumBorder()),
+      child: Container(
+        width: at + _height / 2,
+        height: _height,
+        alignment: Alignment.centerLeft,
+        padding: const EdgeInsets.only(left: 11),
+        decoration: ShapeDecoration(color: skin.fill, shape: const StadiumBorder()),
+        child: AppIcon(AppIcons.brightness, size: 22, color: skin.onFill),
+      ),
+    ),
   );
 }
