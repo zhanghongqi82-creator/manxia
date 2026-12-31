@@ -6,7 +6,6 @@ import '../../ui/controls.dart';
 import '../../ui/glass.dart';
 import '../../ui/icons.dart';
 import '../../ui/tokens.dart';
-import 'thumb_strip.dart';
 
 /// 底部菜单离屏幕底边多远。安卓用三个按键导航时，按键很高，要整个让开；
 /// 手势导航的横条很细，按设计稿离底边 28 即可。
@@ -54,7 +53,7 @@ class ReaderInfo {
   String get bubble => percent ? now : '$now / $total';
 }
 
-/// 阅读器的顶部和底部菜单（06-02、06-04、06-13）。空白处不挡漫画的点击。
+/// 小说的顶部和底部菜单，V3 换成新样子；漫画用 ComicMenu。空白处不挡漫画的点击。
 class ReaderMenu extends StatefulWidget {
   const ReaderMenu({
     required this.visible,
@@ -72,13 +71,10 @@ class ReaderMenu extends StatefulWidget {
     required this.followPhone,
     required this.onBrightnessOpen,
     required this.onBrightness,
-    this.thumbs,
     this.tone = GlassTone.auto,
     this.shade = const Color(0xFF000000),
     super.key,
   });
-  /// 本章的缩略图；空就用滑块，小说是这样。
-  final ThumbLoader? thumbs;
   final bool visible;
   final String title;
   final ReaderInfo? info;
@@ -130,7 +126,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
     _bottom = max(_bottom, MediaQuery.viewPaddingOf(context).bottom);
     if (!_mounted) return const SizedBox.shrink();
     final info = widget.info;
-    final menu = MediaQuery.withClampedTextScaling(
+    return MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3, // 再大，四个按钮的字在小屏上就放不进一行
       child: IgnorePointer(
         ignoring: !widget.visible,
@@ -158,7 +154,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
                     left: AppSpace.l,
                     right: AppSpace.l,
                     bottom: readerMenuBottom(_bottom),
-                    child: widget.thumbs != null && !_light ? _panel(info, widget.thumbs!) : _group(
+                    child: _group(
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -195,12 +191,9 @@ class _ReaderMenuState extends State<ReaderMenu> {
         ),
       ),
     );
-    // 漫画的菜单不用玻璃：每帧算折射会让拖进度掉帧（DD-029）
-    return widget.thumbs == null ? menu : GlassLevelScope(level: GlassLevel.solid, child: menu);
   }
 
-  /// 漫画的菜单固定深色，不跟着画面变。
-  GlassTone get _tone => widget.thumbs == null ? widget.tone : GlassTone.dark;
+  GlassTone get _tone => widget.tone;
 
   /// 指定了明暗就不用看背后的画面。
   Widget _group(Widget child) => _tone == GlassTone.auto ? GlassGroup(child: child) : child;
@@ -294,26 +287,6 @@ class _ReaderMenuState extends State<ReaderMenu> {
       ),
     );
   }
-
-  /// 缩略图条和四个按钮在同一块紫色面板里（12-07）。
-  Widget _panel(ReaderInfo info, ThumbLoader thumbs) => DefaultTextStyle.merge(
-    style: const TextStyle(color: AppColors.text),
-    child: Container(
-      padding: const EdgeInsets.fromLTRB(AppSpace.xs, AppSpace.s, AppSpace.xs, AppSpace.s),
-      decoration: BoxDecoration(color: const Color(0xF0241646), borderRadius: BorderRadius.circular(30)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.m),
-            child: ThumbStrip(loader: thumbs, page: info.page, onTouch: widget.onTouch, onSeek: widget.onSeek),
-          ),
-          const SizedBox(height: AppSpace.xs),
-          _actionRow(info),
-        ],
-      ),
-    ),
-  );
 
   Widget _lightBar() => AppGlass(
     radius: 25,

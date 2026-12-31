@@ -276,7 +276,7 @@ void main() {
     expect(r.text, startsWith('第2章'));
     await r.tapText('目录');
     expect(find.text('书签'), findsOneWidget);
-    expect(find.text('正在看'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^正在看')), findsOneWidget);
     await r.tapText('第4章 名字4');
     expect(r.text, startsWith('第4章'));
     await r.tap(middle);
@@ -380,7 +380,7 @@ void main() {
     await r.open(chapter: 3);
     expect(tip('加书签'), findsOneWidget);
     await r.tapText('目录');
-    expect(find.text('还没有书签'), findsNothing);
+    expect(find.bySemanticsLabel('还没有书签'), findsNothing);
     await r.tapText('书签');
     expect(find.text('第2章 名字2'), findsNWidgets(2));
     expect(find.text('本章 0%'), findsOneWidget);

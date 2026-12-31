@@ -13,7 +13,7 @@ import '../../ui/tokens.dart';
 class ThumbLoader extends ChangeNotifier {
   ThumbLoader(this.pages, this._read, {required double ratio})
     : _small = (46 * ratio).round(),
-      _large = (168 * ratio).round();
+      _large = (180 * ratio).round();
   final int pages;
   final Future<Uint8List> Function(int page) _read;
   final int _small, _large;
@@ -42,8 +42,8 @@ class ThumbLoader extends ChangeNotifier {
   /// 清楚的还没好时，先用小图顶上。
   ui.Image? big(int page) => _bigPage == page ? _big : small(page);
 
-  /// 跳过去还没读好时垫在页面上的图；截过的长条漫画不能用。
-  ui.Image? preview(int page) => _cropped.contains(page) ? null : big(page);
+  /// 跳过去还没读好时垫在页面上的图。长条漫画只有最上面一段，[whole] 时不给。
+  ui.Image? preview(int page, {required bool whole}) => whole && _cropped.contains(page) ? null : big(page);
 
   /// 现在画面上要用的页，越靠前越急。以前要的、现在用不到的不再读。
   void want(List<int> pages) {
@@ -155,11 +155,14 @@ double slotOf(int page, int pages, int slots) => pages < 2 ? 0 : page * (min(pag
 /// 阅读菜单里的进度（12-07、12-08）：当前页放大，眼睛骑在上面，拖动时上方弹出那一页。
 /// 只管当前这一章；拖动时不换页，松手才跳。
 class ThumbStrip extends StatefulWidget {
-  const ThumbStrip({required this.loader, required this.page, required this.onTouch, required this.onSeek, super.key});
+  const ThumbStrip({required this.loader, required this.page, required this.onTouch, required this.onSeek, required this.onDragging, super.key});
   final ThumbLoader loader;
   final int page;
   final VoidCallback onTouch;
   final ValueChanged<int> onSeek;
+
+  /// 开始拖、拖完各叫一次。
+  final ValueChanged<bool> onDragging;
 
   static const slots = 16, height = 96.0;
 
@@ -174,6 +177,10 @@ class _ThumbStripState extends State<ThumbStrip> with TickerProviderStateMixin {
   int? _drag;
   var _lastX = 0.0;
 
+  /// 预览的宽度，和它离缩略图条多远。
+  var _wide = 180.0;
+  static const _lift = 30.0;
+
   int get _pages => widget.loader.pages;
   int get _shown => _drag ?? widget.page.clamp(0, _pages - 1);
 
@@ -186,7 +193,13 @@ class _ThumbStripState extends State<ThumbStrip> with TickerProviderStateMixin {
   @override
   void didUpdateWidget(ThumbStrip old) {
     super.didUpdateWidget(old);
-    if (old.loader != widget.loader) _drag = null;
+    if (old.loader != widget.loader && _drag != null) {
+      // 拖的时候画面自己滚到了另一章
+      _drag = null;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _hide();
+      });
+    }
     _want();
   }
 
@@ -215,18 +228,28 @@ class _ThumbStripState extends State<ThumbStrip> with TickerProviderStateMixin {
 
   void _begin(double x, double width) {
     widget.onTouch();
+    widget.onDragging(true);
+    // 屏幕矮时预览小一点，不顶到状态栏
+    final top = (context.findRenderObject()! as RenderBox).localToGlobal(Offset.zero).dy;
+    final free = top - MediaQuery.viewPaddingOf(context).top - _lift - 76;
+    _wide = (free / ThumbLoader.aspect).clamp(60, 180);
     _lastX = x;
     _popup.show();
     MediaQuery.disableAnimationsOf(context) ? _popIn.value = 1 : _popIn.forward(from: 0);
     _move(x, width);
   }
 
-  void _end({bool seek = true}) {
-    final page = _drag;
-    if (page == null) return;
+  void _hide() {
     _popup.hide();
     _eyes.lookAt(Offset.zero);
     widget.loader.focus(null);
+    widget.onDragging(false);
+  }
+
+  void _end({bool seek = true}) {
+    final page = _drag;
+    if (page == null) return;
+    _hide();
     setState(() => _drag = null);
     if (seek && page != widget.page) widget.onSeek(page);
   }
@@ -280,7 +303,7 @@ class _ThumbStripState extends State<ThumbStrip> with TickerProviderStateMixin {
   }
 
   Widget _bubble(double width) {
-    const w = 168.0, h = w * ThumbLoader.aspect;
+    final w = _wide, h = w * ThumbLoader.aspect;
     final n = min(_pages, ThumbStrip.slots);
     final x = stripLayout(slotOf(_shown, _pages, n), n, width).center;
     return IgnorePointer(
@@ -289,32 +312,33 @@ class _ThumbStripState extends State<ThumbStrip> with TickerProviderStateMixin {
           CompositedTransformFollower(
             link: _link,
             followerAnchor: Alignment.bottomLeft,
-            offset: Offset((x - w / 2).clamp(0, max(0, width - w)), -28),
+            offset: Offset((x - w / 2).clamp(0, max(0, width - w)), -_lift),
             child: ScaleTransition(
               alignment: Alignment.bottomCenter,
               scale: _popIn.drive(Tween(begin: .3, end: 1.0).chain(CurveTween(curve: Curves.easeOutBack))),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     '${_shown + 1}',
                     textScaler: TextScaler.noScaling,
                     style: const TextStyle(
-                      fontSize: 52,
-                      height: 56 / 52,
+                      fontSize: 58,
+                      height: 68 / 58,
                       fontWeight: FontWeight.w700,
                       color: Colors.white,
                       shadows: [Shadow(offset: Offset(0, 2), blurRadius: 16)],
                     ),
                   ),
-                  const SizedBox(height: 6),
+                  const SizedBox(height: 4),
                   SizedBox(
                     width: w,
                     height: h,
                     child: ListenableBuilder(
                       listenable: widget.loader,
                       builder: (_, _) => ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(14),
                         child: ColoredBox(
                           color: AppColors.pressed,
                           child: RawImage(
@@ -372,7 +396,7 @@ class _StripPainter extends CustomPainter {
     for (var i = 0; i < n; i++) {
       final w = widths[i], h = w * ThumbLoader.aspect;
       final box = Rect.fromLTWH(x, size.height - h, w, h);
-      final shape = RRect.fromRectAndRadius(box, const Radius.circular(3));
+      final shape = RRect.fromRectAndRadius(box, Radius.circular(i == now ? 6 : 3));
       final image = loader.small(pages[i]);
       if (image == null) {
         canvas.drawRRect(shape, Paint()..color = Color.fromRGBO(255, 255, 255, i == now ? .3 : .14));
@@ -389,7 +413,7 @@ class _StripPainter extends CustomPainter {
             box,
             Paint()
               ..filterQuality = FilterQuality.medium
-              ..color = Color.fromRGBO(0, 0, 0, i == now ? 1 : .55),
+              ..color = Color.fromRGBO(0, 0, 0, i == now ? 1 : .5),
           )
           ..restore();
       }

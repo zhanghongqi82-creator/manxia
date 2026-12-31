@@ -151,6 +151,65 @@ List<Rect> monsterEyes(Size size) => [
     Rect.fromLTWH(size.width * left, size.height * top, size.width * width, size.width * width),
 ];
 
+/// 只有一双眼睛：加载时左右看，目录里看着当前这一章。
+class LookingEyes extends StatefulWidget {
+  const LookingEyes({required this.width, this.moving = false, super.key});
+  final double width;
+  final bool moving;
+  @override
+  State<LookingEyes> createState() => _LookingEyesState();
+}
+
+class _LookingEyesState extends State<LookingEyes> with SingleTickerProviderStateMixin {
+  late final _turn = AnimationController(vsync: this, duration: const Duration(milliseconds: 2200));
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    widget.moving && !MediaQuery.disableAnimationsOf(context) ? _turn.repeat() : _turn.stop();
+  }
+
+  @override
+  void dispose() {
+    _turn.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: CustomPaint(size: Size(widget.width, widget.width * 62 / 106), painter: _EyesPainter(_turn, widget.moving)),
+  );
+}
+
+class _EyesPainter extends CustomPainter {
+  _EyesPainter(this.turn, this.moving) : super(repaint: turn);
+  final Animation<double> turn;
+  final bool moving;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    // 在两边各停一会儿再转过去
+    final look = moving
+        ? Offset((sin(turn.value * 2 * pi) * 2.2).clamp(-.9, .9), .1)
+        : const Offset(-.85, .1);
+    final k = size.width / 106;
+    for (final (x, y, d) in const [(0.0, 5.0, 58.0), (55.0, 0.0, 48.0)]) {
+      final eye = Rect.fromLTWH(x * k, y * k, d * k, d * k);
+      canvas.drawCircle(
+        eye.center + Offset(0, 4 * k),
+        d * k / 2,
+        Paint()
+          ..color = const Color(0x4D08031A)
+          ..maskFilter = MaskFilter.blur(BlurStyle.normal, 5 * k),
+      );
+      paintEye(canvas, eye, look, 0);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_EyesPainter old) => old.moving != moving;
+}
+
 const _lidColors = LinearGradient(
   begin: Alignment.topCenter,
   end: Alignment.bottomCenter,

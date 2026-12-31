@@ -10,7 +10,6 @@ import '../../comic/image_size.dart';
 import '../../comic/page_image.dart';
 import '../../comic/page_map.dart';
 import '../../ui/controls.dart';
-import '../../ui/tokens.dart';
 import 'page_parts.dart';
 import 'zoom.dart';
 
@@ -29,15 +28,19 @@ class ComicScrollView extends StatefulWidget {
     required this.locked,
     required this.onMove,
     required this.onStop,
+    required this.finished,
     this.preview,
     super.key,
   });
 
-  /// 还没读好时先垫一张小图，跳页才不会黑一下；没有就空。
+  /// 还没读好时先垫一张小图，跳页才不会黑一下；没有就空。长图只有最上面一段。
   final ui.Image? Function(int page)? preview;
   final ComicWorker comic;
   final PageMap map;
   final ScrollSpot start;
+
+  /// 全书最后一页下面的“看完了”，占一整屏。
+  final Widget finished;
 
   /// 双指缩放时不滚动。
   final bool locked;
@@ -108,10 +111,7 @@ class ComicScrollViewState extends State<ComicScrollView> {
     return _fixed(p) * scale;
   }
 
-  double _fixed(_Part p) {
-    final text = MediaQuery.textScalerOf(context);
-    return p.gap != null ? 52 + text.scale(18) + text.scale(24) : 168 + text.scale(26);
-  }
+  double _fixed(_Part p) => p.gap != null ? ChapterGap.heightOf(context) : _view.height;
 
   double _sum(Iterable<_Part> parts) => parts.fold(0, (h, p) => h + _extent(p));
 
@@ -330,7 +330,7 @@ class ComicScrollViewState extends State<ComicScrollView> {
       child: SizedBox(
         width: _view.width,
         height: _fixed(p),
-        child: p.gap != null ? ChapterGap(p.gap!) : const FinishedPart(),
+        child: p.gap != null ? ChapterGap(p.gap!) : widget.finished,
       ),
     );
   }
@@ -470,13 +470,25 @@ class _PartImageState extends State<_PartImage> {
     if (_failed) {
       return (widget.part.strip ?? 0) == 0
           ? BrokenPage(failedAgain: _failedAgain, onReload: _load)
-          : const ColoredBox(color: AppColors.surface);
+          : const ColoredBox(color: LoadingPage.color);
     }
     final p = widget.part;
-    final image = _image ?? (p.strip == null ? widget.owner.widget.preview?.call(p.page) : null);
-    if (image == null) return const LoadingPage();
+    if (_image == null) {
+      final small = (p.strip ?? 0) == 0 && p.size != null ? widget.owner.widget.preview?.call(p.page) : null;
+      return small == null
+          ? const LoadingPage()
+          : ColoredBox(
+              color: LoadingPage.color,
+              child: RawImage(
+                image: small,
+                fit: BoxFit.fitWidth,
+                alignment: Alignment.topCenter,
+                filterQuality: FilterQuality.medium,
+              ),
+            );
+    }
     return RawImage(
-      image: image,
+      image: _image,
       fit: widget.part.size == null ? BoxFit.contain : BoxFit.fill,
       filterQuality: FilterQuality.medium,
     );

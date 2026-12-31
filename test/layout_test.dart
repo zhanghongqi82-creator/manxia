@@ -5,7 +5,7 @@ import 'package:comic_reader/data/cover.dart';
 import 'package:comic_reader/data/importer.dart';
 import 'package:comic_reader/data/library.dart';
 import 'package:comic_reader/pages/cover_page.dart';
-import 'package:comic_reader/pages/reader/reader_menu.dart' show GlassSlider;
+import 'package:comic_reader/pages/reader/comic_menu.dart' show LightBar;
 import 'package:comic_reader/pages/settings_page.dart';
 import 'package:comic_reader/pages/shelf_page.dart';
 import 'package:comic_reader/pages/shelf_sheets.dart' show showCoverSource;
@@ -398,11 +398,11 @@ void main() {
       final actions = t.getRect(find.text('目录'));
       expect(actions.bottom, lessThan(size.height - 48), reason: '不能被导航栏挡住');
       await t.tap(find.byTooltip('亮度'));
-      await t.pumpAndSettle();
-      expect(t.getSize(find.byType(GlassSlider)).width, greaterThan(100));
+      await r.settle(); // 加载时眼睛一直在动，不能等画面静止
+      expect(t.getSize(find.byType(LightBar)).width, greaterThan(100));
       await shot(t, '16亮度');
       await t.tap(find.text('目录'));
-      await t.pumpAndSettle();
+      await r.settle(); // 加载时眼睛一直在动，不能等画面静止
       await shot(t, '11目录');
       await r.end();
     });

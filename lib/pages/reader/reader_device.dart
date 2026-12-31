@@ -42,9 +42,6 @@ mixin ReaderDevice<T extends ConsumerStatefulWidget> on ConsumerState<T> {
   /// 音量键：1 是往后，-1 是往前。
   void step(int step);
 
-  /// 菜单刚刚显示。
-  void onMenuShown() {}
-
   @override
   void initState() {
     super.initState();
@@ -102,7 +99,6 @@ mixin ReaderDevice<T extends ConsumerStatefulWidget> on ConsumerState<T> {
     setState(() => menu = show);
     syncKeys();
     SystemChrome.setEnabledSystemUIMode(show ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky);
-    if (show) onMenuShown();
   }
 
   /// 只有刚打开这一次会自动收起（DD-021）。

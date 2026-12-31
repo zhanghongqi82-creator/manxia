@@ -649,7 +649,10 @@ String formatSize(int bytes) {
 
 /// 分段按钮，高 48，选中的一段是主色。
 class Segments<T> extends StatelessWidget {
-  const Segments(this.items, {required this.selected, required this.onChanged, this.width = 64, super.key});
+  const Segments(this.items, {required this.selected, required this.onChanged, this.width = 64, this.vivid = false, super.key});
+
+  /// 阅读时的面板上用深一档的紫色配白字。
+  final bool vivid;
 
   /// 每一段至少多宽。
   final double width;
@@ -681,7 +684,8 @@ class Segments<T> extends StatelessWidget {
                     constraints: BoxConstraints(minWidth: width),
                     padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
                     decoration: ShapeDecoration(
-                      gradient: value == selected ? colors.primaryGradient : null,
+                      color: value == selected && vivid ? const Color(0xFF7A48CC) : null,
+                      gradient: value == selected && !vivid ? colors.primaryGradient : null,
                       shape: const StadiumBorder(),
                     ),
                     child: Center(
@@ -689,7 +693,7 @@ class Segments<T> extends StatelessWidget {
                       child: Text(
                         text,
                         style: AppText.smallMedium.copyWith(
-                          color: value == selected ? colors.onPrimary : colors.textSecondary,
+                          color: value == selected ? (vivid ? Colors.white : colors.onPrimary) : colors.textSecondary,
                         ),
                       ),
                     ),

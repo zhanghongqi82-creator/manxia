@@ -14,10 +14,10 @@ import '../../data/cover.dart';
 import '../../data/db.dart';
 import '../../data/importer.dart';
 import '../../ui/controls.dart';
-import '../../ui/glass.dart';
 import '../../ui/tokens.dart';
 import '../open_book.dart';
 import 'chapter_panel.dart';
+import 'comic_menu.dart';
 import 'novel_page.dart';
 import 'page_parts.dart';
 import 'reader_device.dart';
@@ -49,7 +49,6 @@ class ReaderPage extends ConsumerStatefulWidget {
 }
 
 class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
-  final _contentKey = GlobalKey();
   ComicWorker? _comic;
   PageMap? _map;
 
@@ -58,7 +57,6 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
   var _offset = 0.0; // 只有上下滚动用，见 Books.pageOffset
   var _finished = false;
   var _scroll = false;
-  Timer? _sample;
 
   // 左右翻页
   PageController? _controller;
@@ -97,7 +95,6 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
   @override
   void dispose() {
     if (_scroll && _map != null) _save();
-    _sample?.cancel();
     _controller?.dispose();
     _thumbs?.dispose();
     _dropImages();
@@ -110,9 +107,6 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     if (_pinching) return;
     _scroll ? _list.currentState?.step(step) : unawaited(_turn(step));
   }
-
-  @override
-  void onMenuShown() => _resample();
 
   Future<void> _open() async {
     final book = widget.book;
@@ -150,7 +144,6 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     if (widget.chapter != null) _save();
     unawaited(_openCover());
     hideMenuSoon();
-    _resample();
   }
 
   /// 告诉开书动画里面是哪一页，可以翻开了。
@@ -295,7 +288,6 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     _preload();
     if (i == _last) _finished = true;
     _save();
-    _resample();
     _announce(from, i);
   }
 
@@ -326,7 +318,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
   }
 
   void _toast(String text) =>
-      showToast(context, text, bottom: menu ? 148 + readerMenuBottom(MediaQuery.viewPaddingOf(context).bottom) : 56);
+      showToast(context, text, bottom: menu ? ComicMenu.height + 24 + readerMenuBottom(MediaQuery.viewPaddingOf(context).bottom) : 56);
 
   Future<void> _turn(int step) async {
     // 点得很快时，上一次还没翻完就被这次按下打断，仍从它的目标接着数
@@ -347,7 +339,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
   /// 缩略图条读过的那一页，页面没读好时先垫着。
   ui.Image? _preview(int i) {
     final (c, p) = _map![i];
-    return c == _thumbChapter ? _thumbs?.preview(p) : null;
+    return c == _thumbChapter ? _thumbs?.preview(p, whole: !_scroll) : null;
   }
 
   void _jump(int i) {
@@ -366,7 +358,6 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     });
     _save();
     _announce(from, i);
-    _resample();
   }
 
   void _switchMode() {
@@ -380,7 +371,6 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     unawaited(library.setScroll(widget.book.id, _scroll));
     _save();
     _toast(_scroll ? '已改为上下滚动' : '已改为左右翻页');
-    _resample();
   }
 
   Future<void> _openChapters() async {
@@ -396,6 +386,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
           place: single ? '' : '第 ${k.page + 1} 页',
           text: null,
         ),
+        thumb: (k, width, height) async => coverImage(await _comic!.readPage(k.chapter, k.page), width, height),
       ),
     );
     if (!mounted) return;
@@ -441,19 +432,10 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     });
   }
 
-  // ---- 菜单 ----
-
-  /// 等画面停稳、图片出来，再判断一次背后是亮还是暗。
-  void _resample() {
-    _sample?.cancel();
-    _sample = Timer(Duration(milliseconds: _scroll ? 400 : 60), () async {
-      if (!menu || _map == null) return;
-      if (!_scroll && _at < _last) await _image(_at).then((_) {}, onError: (Object _) {});
-      await WidgetsBinding.instance.endOfFrame;
-      final c = _contentKey.currentContext;
-      if (mounted && c != null && c.mounted) GlassAdaptive.refresh(c);
-    });
-  }
+  Widget _finishedPage(PageMap map) => FinishedPage(
+    title: book.title,
+    count: map.chapters.length > 1 ? '${map.chapters.length} 章' : '${map.length} 页',
+  );
 
   Widget _content(PageMap map) {
     if (_scroll) {
@@ -464,6 +446,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
         start: _start,
         locked: _pinching,
         preview: _preview,
+        finished: _finishedPage(map),
         onMove: _onMove,
         onStop: () {
           _stoppedAt = DateTime.now();
@@ -477,7 +460,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
       onPageChanged: _onPage,
       itemCount: map.length + 1,
       itemBuilder: (_, i) {
-        if (i == map.length) return const FinishedPart();
+        if (i == map.length) return _finishedPage(map);
         final page = _ComicPage(
           image: _image(i),
           aspect: _aspects[i] ?? _aspects[_at] ?? 4 / 3,
@@ -501,52 +484,45 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     final map = _map, bookmarks = watchBookmarks();
     return Scaffold(
       resizeToAvoidBottomInset: false,
-      body: GlassAdaptive(
-        // 上下滚动时不切换明暗，停下才判断
-        interval: _scroll ? const Duration(days: 1) : const Duration(milliseconds: 600),
-        // 底色要画在内容里，判断玻璃明暗时才能算进去
-        content: RepaintBoundary(
-          key: context.openBook?.content,
-          child: ColoredBox(
-          key: _contentKey,
-          color: AppColors.background,
-          child: map == null
-              ? const Delayed(child: Center(child: LoadingIcon()))
-              : ReaderGestures(
-                  zoom: _zoom,
-                  onZoom: _setZoom,
-                  bounds: _bounds,
-                  onPinching: (v) => setState(() => _pinching = v),
-                  onTap: _tap,
-                  instantTap: (at) => _side(at) != 0,
-                  justStopped: () => _scroll && DateTime.now().difference(_stoppedAt).inMilliseconds < 30,
-                  vertical: _scroll,
-                  onEdge: _turn,
-                  child: _content(map),
-                ),
-        )),
-        controls: [
-          Positioned.fill(
-            child: ReaderMenu(
-              visible: menu,
-              title: widget.book.title,
-              info: map == null ? null : _info(map),
-              thumbs: map == null ? null : _thumbsOf(_position.$1),
-              onTouch: keepMenu,
-              onDrag: (_) {},
-              onSeek: (p) {
-                _jump(map!.indexOf(_position.$1, p));
-              },
-              onChapter: (c) => _jump(map!.indexOf(c, 0)),
-              onChapters: _openChapters,
-              bookmarked: map != null && bookmarks.any((k) => (k.chapter, k.page) == _position),
-              onBookmark: _toggleBookmark,
-              onMode: _switchMode,
-              brightness: shownBrightness,
-              followPhone: followPhone,
-              onBrightnessOpen: readPhoneBrightness,
-              onBrightness: setBrightness,
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          RepaintBoundary(
+            key: context.openBook?.content,
+            child: ColoredBox(
+              color: AppColors.background,
+              child: map == null
+                  ? const Delayed(child: Center(child: LoadingEyes()))
+                  : ReaderGestures(
+                      zoom: _zoom,
+                      onZoom: _setZoom,
+                      bounds: _bounds,
+                      onPinching: (v) => setState(() => _pinching = v),
+                      onTap: _tap,
+                      instantTap: (at) => _side(at) != 0,
+                      justStopped: () => _scroll && DateTime.now().difference(_stoppedAt).inMilliseconds < 30,
+                      vertical: _scroll,
+                      onEdge: _turn,
+                      child: _content(map),
+                    ),
             ),
+          ),
+          ComicMenu(
+            visible: menu,
+            title: widget.book.title,
+            info: map == null ? null : _info(map),
+            thumbs: map == null ? null : _thumbsOf(_position.$1),
+            onTouch: keepMenu,
+            onSeek: (p) => _jump(map!.indexOf(_position.$1, p)),
+            onChapter: (c) => _jump(map!.indexOf(c, 0)),
+            onChapters: _openChapters,
+            bookmarked: map != null && bookmarks.any((k) => (k.chapter, k.page) == _position),
+            onBookmark: _toggleBookmark,
+            onMode: _switchMode,
+            brightness: shownBrightness,
+            followPhone: followPhone,
+            onBrightnessOpen: readPhoneBrightness,
+            onBrightness: setBrightness,
           ),
         ],
       ),
@@ -596,12 +572,7 @@ class _ComicPage extends StatelessWidget {
         );
       }
       if (s.hasError) {
-        return Center(
-          child: AspectRatio(
-            aspectRatio: 4 / 3,
-            child: BrokenPage(failedAgain: failedAgain, onReload: onReload),
-          ),
-        );
+        return BrokenPage(failedAgain: failedAgain, onReload: onReload);
       }
       return SizedBox.expand(
         child: RawImage(image: s.data, fit: BoxFit.contain, filterQuality: FilterQuality.medium),

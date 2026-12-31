@@ -3,12 +3,12 @@ import 'dart:math';
 
 import 'package:comic_reader/data/db.dart';
 import 'package:comic_reader/data/library.dart';
-import 'package:comic_reader/pages/reader/reader_menu.dart';
+import 'package:comic_reader/pages/reader/comic_menu.dart';
+import 'package:comic_reader/pages/reader/page_parts.dart';
 import 'package:comic_reader/pages/reader/reader_page.dart';
 import 'package:comic_reader/pages/reader/scroll_view.dart';
 import 'package:comic_reader/pages/reader/thumb_strip.dart';
 import 'package:comic_reader/platform/screen.dart';
-import 'package:comic_reader/ui/controls.dart';
 import 'package:comic_reader/ui/glass.dart';
 import 'package:comic_reader/ui/tokens.dart';
 import 'package:drift/native.dart';
@@ -85,7 +85,7 @@ class Reader {
     ));
     await settle();
     // 电脑忙的时候，图片要久一些才读完
-    for (var i = 0; i < 60 && find.byType(LoadingIcon).evaluate().isNotEmpty; i++) {
+    for (var i = 0; i < 60 && find.byType(LoadingEyes).evaluate().isNotEmpty; i++) {
       await settle(1);
     }
   }
@@ -141,7 +141,7 @@ void main() {
     expect((b.chapter, b.page, b.finished), (2, 0, false));
 
     await r.tap(right);
-    expect(find.text('已看完'), findsOneWidget);
+    expect(find.text('看完了'), findsOneWidget);
     b = await r.stored();
     expect((b.chapter, b.finished), (2, true));
 
@@ -248,10 +248,12 @@ void main() {
 
     await t.dragFrom(middle, const Offset(0, -9000));
     await r.settle();
-    expect(find.text('这一页打不开'), findsOneWidget);
-    expect(find.text('已看完'), findsOneWidget);
+    expect(find.text('看完了'), findsOneWidget);
     b = await r.stored();
     expect((b.chapter, b.page, b.finished), (2, 1, true));
+    await t.dragFrom(middle, const Offset(0, 520)); // “看完了”占一整屏，往回滚才看得到坏页
+    await r.settle();
+    expect(find.text('这一页打不开').hitTestable(), findsOneWidget);
     await r.end();
   });
 
@@ -325,11 +327,11 @@ void main() {
     await t.tap(find.text('目录'));
     await r.settle();
     expect(find.text('书签'), findsOneWidget);
-    expect(find.text('正在看'), findsOneWidget); // 自动滚到当前章
+    expect(find.bySemanticsLabel(RegExp('^正在看，第20话')), findsOneWidget); // 自动滚到当前章
     await t.tap(find.text('倒序'));
     await r.settle();
     expect(find.text('正序'), findsOneWidget);
-    expect(find.text('正在看'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^正在看，第20话')), findsOneWidget);
     await t.drag(find.text('第20话').last, const Offset(0, 2000));
     await r.settle();
     await t.tap(find.text('第31话'));
@@ -359,8 +361,8 @@ void main() {
     await t.tap(find.byTooltip('亮度'));
     await r.settle();
     expect(find.byType(ThumbStrip), findsNothing);
-    expect(t.widget<GlassSlider>(find.byType(GlassSlider)).value, .4); // 手机现在的亮度
-    final bar = t.getRect(find.byType(GlassSlider));
+    expect(t.widget<LightBar>(find.byType(LightBar)).value, .4); // 手机现在的亮度
+    final bar = t.getRect(find.byType(LightBar));
     final g = await t.startGesture(bar.center);
     await g.moveBy(const Offset(30, 0));
     await g.moveTo(Offset(bar.right, bar.center.dy));
@@ -464,8 +466,8 @@ void main() {
     await r.settle();
     await t.tap(find.text('书签'));
     await r.settle();
-    expect(find.text('第 1 页'), findsOneWidget);
-    await t.tap(find.text('第 4 页'));
+    expect(find.bySemanticsLabel(RegExp('^第 1 页')), findsOneWidget);
+    await t.tap(find.bySemanticsLabel(RegExp('^第 4 页')));
     await r.settle(10);
     var b = await r.stored();
     expect((b.chapter, b.page), (1, 3));
@@ -483,11 +485,14 @@ void main() {
     final r = await Reader.start(t, [f('1.png', data: png), f('2.png', data: png)]);
     await r.open();
     expect(find.text('目录'), findsNothing);
-    expect(find.text('下一章'), findsNothing);
+    expect(find.text('1 / 2'), findsOneWidget);
+    await t.tap(find.text('下一章')); // 变淡，点了没反应
+    await r.settle();
+    expect((await r.stored()).page, 0);
     expect(find.text('左右翻页'), findsOneWidget);
     await t.tap(find.text('书签'));
     await r.settle();
-    expect(find.text('还没有书签'), findsOneWidget);
+    expect(find.bySemanticsLabel('还没有书签'), findsOneWidget);
     expect(find.text('目录'), findsNothing);
     await t.tapAt(const Offset(400, 5));
     await r.settle();
@@ -496,7 +501,60 @@ void main() {
     await r.settle();
     await t.tap(find.text('书签'));
     await r.settle();
-    expect(find.text('第 1 页'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^第 1 页')), findsOneWidget);
+    await r.end();
+  });
+
+  testWidgets('书签：长按出现删除，点别处取消，再点才删，可以撤销', (t) async {
+    final r = await Reader.start(t, [
+      for (var c = 1; c <= 2; c++)
+        for (var i = 1; i <= 4; i++) f('第$c话/$i.png', data: solidPng(80, 100)),
+    ]);
+    await t.runAsync(() async {
+      await r.library.toggleBookmark(1, chapter: 0, page: 2);
+      await r.library.toggleBookmark(1, chapter: 1, page: 1);
+    });
+    await r.open();
+    await t.tap(find.text('目录'));
+    await r.settle();
+    await t.tap(find.text('书签'));
+    await r.settle();
+    final last = find.bySemanticsLabel(RegExp('^第 2 页，第2话'));
+    await t.longPress(last);
+    await r.settle();
+    expect(find.text('删除'), findsOneWidget);
+    await t.tap(find.bySemanticsLabel(RegExp('^第 3 页，第1话')));
+    await r.settle();
+    expect(find.text('删除'), findsNothing); // 只是取消，没有跳走
+    expect(last, findsOneWidget);
+    await t.longPress(last);
+    await r.settle();
+    await t.tap(find.text('删除'));
+    await r.settle();
+    expect(last, findsNothing);
+    await t.tap(find.text('撤销'));
+    await r.settle();
+    expect(last, findsOneWidget);
+    await r.end();
+  });
+
+  testWidgets('拖缩略图条：顶栏让开，弹出页码，松手才跳', (t) async {
+    final r = await Reader.start(t, [for (var i = 1; i <= 9; i++) f('$i.png', data: solidPng(80, 100))]);
+    await r.open();
+    final back = find.byTooltip('返回书架'), strip = t.getRect(find.byType(ThumbStrip));
+    expect(t.getCenter(back).dy, greaterThan(0));
+    final g = await t.startGesture(strip.center);
+    await g.moveBy(const Offset(30, 0));
+    await g.moveTo(strip.centerRight);
+    await r.settle();
+    expect(find.text('9'), findsOneWidget);
+    expect(t.getCenter(back).dy, lessThan(0));
+    expect((await r.stored()).page, 0);
+    await g.up();
+    await r.settle();
+    expect((await r.stored()).page, 8);
+    expect(find.text('9'), findsNothing);
+    expect(t.getCenter(back).dy, greaterThan(0));
     await r.end();
   });
 
