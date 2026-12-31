@@ -8,18 +8,18 @@
 
 ## 功能
 
-截图来自 iPhone 模拟器。里面的漫画是为这份说明画的示例，小说是《西游记》。App 里不带任何书。
+截图来自 Android 模拟器。里面的漫画是为这份说明画的示例，小说是《西游记》。App 里不带任何书。
 
 ### 书架和导入
 
 <table>
 <tr>
-<td width="33%"><img src="docs/images/shelf.webp" alt="书架，六本书，封面下面有进度条"></td>
-<td width="33%"><img src="docs/images/converting.webp" alt="正在转换 7Z，进度 62%，另一本在排队"></td>
+<td width="33%"><img src="docs/images/shelf.webp" alt="书架，紫色毛绒怪兽趴在正在看的书上，下面是所有的书"></td>
+<td width="33%"><img src="docs/images/converting.webp" alt="正在转换 7Z，封面上显示 68%"></td>
 <td width="33%"><img src="docs/images/import-result.webp" alt="导入结果，列出三个没有导入的文件和原因"></td>
 </tr>
 <tr>
-<td valign="top"><b>书架</b><br>漫画和小说放在一起，最近看的在最前面，封面下面能看到进度。长按一本可以改名、换封面或移除；书多了会出现搜索和排序。</td>
+<td valign="top"><b>书架</b><br>上面是最近看的书，左右滑动换一本，背景颜色跟着封面变。长按一本可以改名、换封面或移除；书多了会出现搜索和排序。</td>
 <td valign="top"><b>导入</b><br>可以一次选多个文件。RAR 和 7Z 会先转成 App 自己的格式，比 ZIP 慢一些，转完后翻页一样快。点 × 能取消，等的时候可以先看别的书。</td>
 <td valign="top"><b>导入结果</b><br>没导入成功的会逐个写明原因，比如有密码、分卷、文件损坏。</td>
 </tr>
@@ -33,23 +33,29 @@
 
 <table>
 <tr>
-<td width="33%"><img src="docs/images/scroll.webp" alt="上下滚动看长条漫画，两章接在一起"></td>
-<td width="33%"><img src="docs/images/paged.webp" alt="左右翻页看分格漫画，下面是进度条和菜单"></td>
-<td width="33%"><img src="docs/images/chapters.webp" alt="目录面板，第 3 话标着正在看"></td>
+<td width="33%"><img src="docs/images/scroll.webp" alt="上下滚动看长条漫画，两章之间写着下一章的名字"></td>
+<td width="33%"><img src="docs/images/paged.webp" alt="左右翻页看分格漫画，下面是缩略图和菜单"></td>
+<td width="33%"><img src="docs/images/drag.webp" alt="拖动缩略图，屏幕中间显示第 6 页的预览"></td>
 </tr>
 <tr>
 <td valign="top"><b>上下滚动</b><br>适合长条漫画，看完一章自动接上下一章。</td>
-<td valign="top"><b>左右翻页</b><br>适合一页一页的漫画。第一次打开时按图片长短自动选阅读方式，也能随时切换。双指或双击可以放大，Android 上还能用音量键翻页。</td>
-<td valign="top"><b>目录和书签</b><br>随时跳到别的章节，可以倒序；看到哪一页会自动记住。</td>
+<td valign="top"><b>左右翻页</b><br>适合一页一页的漫画。第一次打开时按图片长短自动选阅读方式，也能随时切换。双指或双击可以放大；Android 上可以在设置里打开音量键翻页。</td>
+<td valign="top"><b>拖动找页</b><br>在下面的缩略图上拖动，先看到大图和页码，松手再跳过去。</td>
 </tr>
 </table>
 
-### 看小说
+### 小说、目录和深色
 
 <table>
 <tr>
 <td width="33%"><img src="docs/images/novel.webp" alt="米黄色背景的小说页面，下面是文字设置面板"></td>
-<td valign="top"><b>文字设置</b><br>字号、行距、四种背景，左右翻页或上下滚动。<br><br><b>TXT</b><br>自动识别常见的中文编码和章节；认错了可以自己选编码。<br><br><b>EPUB</b><br>按书里的目录分章，能看插图，点插图可以全屏放大。</td>
+<td width="33%"><img src="docs/images/chapters.webp" alt="目录面板，第 3 话显示成紫色大卡片"></td>
+<td width="33%"><img src="docs/images/shelf-dark.webp" alt="深色的书架"></td>
+</tr>
+<tr>
+<td valign="top"><b>小说</b><br>字号、行距、四种背景，左右翻页或上下滚动。TXT 自动识别常见的中文编码和章节，认错了可以自己选编码；EPUB 按书里的目录分章，能看插图。</td>
+<td valign="top"><b>目录和书签</b><br>漫画和小说都有。随时跳到别的章节，可以倒序；看到哪里会自动记住。</td>
+<td valign="top"><b>浅色和深色</b><br>跟着手机的设置自动切换。</td>
 </tr>
 </table>
 
@@ -85,7 +91,7 @@ flutter build apk --release --target-platform android-arm64
 
 ## 目前的情况
 
-- 作者自己在 Android 手机上日常使用；iPhone 只在模拟器上测过。
+- 作者自己在 Android 手机上日常使用；iPhone 只在模拟器上测过旧版，2.0 还没测。
 - 界面只有简体中文。
 - 代码注释里的 `DD-xxx` 是开发时的设计决定编号，对应的文档没有公开。
 
@@ -102,6 +108,8 @@ flutter build apk --release --target-platform android-arm64
 ## 许可
 
 啃书怪自己的代码用 [MIT 许可](LICENSE)。
+
+怪兽、小说封面和应用图标是用 AI 生成的图片，**不在** MIT 许可范围内：可以随代码一起编译自己用，要改成自己的 App 发布，请换成你自己的图。涉及 `assets/images/`、`docs/images/`，以及 `android/`、`ios/` 里的应用图标。
 
 `native/` 里带了第三方代码，各自按原来的许可：
 
