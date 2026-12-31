@@ -5,8 +5,8 @@ import 'dart:typed_data';
 
 /// 备份读不出来的原因，文字见 Figma 09-14。
 enum BackupProblem implements Exception {
-  damaged('这不是漫匣的备份文件，或者文件已损坏。书架没有变化。'),
-  newer('这份备份来自更新的版本，请先更新漫匣。');
+  damaged('这不是啃书怪的备份文件，或者文件已损坏。书架没有变化。'),
+  newer('这份备份来自更新的版本，请先更新啃书怪。');
 
   const BackupProblem(this.text);
   final String text;

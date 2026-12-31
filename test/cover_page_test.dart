@@ -95,25 +95,26 @@ void main() {
     await t.tap(find.text('从漫画里选'));
     await r.settle(10);
     expect(find.text('第1话'), findsOneWidget);
-    expect(find.text('第 20 页 · 正在看'), findsOneWidget);
-    expect(t.getTopLeft(find.text('第 19 页')).dy, lessThan(300)); // 这一行在最上面
-    expect(find.text('第 1 页'), findsNothing);
+    // 正在看的放大在最上面，下面从第 1 页排起
+    final now = find.bySemanticsLabel('第 20 页 · 正在看');
+    expect(t.getSize(now).width, 170);
+    expect(t.getTopLeft(find.bySemanticsLabel('第 1 页')).dy, greaterThan(t.getBottomLeft(now).dy));
 
     await t.tap(find.byTooltip('目录'));
     await r.settle();
     await t.tap(find.text('第3话'));
     await r.settle(8);
-    expect(find.text('第 2 页 · 打不开'), findsOneWidget);
+    expect(find.text('2 打不开'), findsOneWidget);
     expect(find.textContaining('正在看'), findsNothing);
-    await t.tap(find.text('第 2 页 · 打不开'), warnIfMissed: false);
+    await t.tap(find.bySemanticsLabel('第 2 页 · 打不开'), warnIfMissed: false);
     await r.settle();
     expect(find.text('裁剪封面'), findsNothing);
 
-    await t.tap(find.text('第 1 页'));
+    await t.tap(find.bySemanticsLabel('第 1 页'));
     await r.settle(8);
     expect(find.text('裁剪封面'), findsOneWidget);
     // 位置和设计一致：完成按钮在底部，不挡顶栏
-    expect(t.getRect(find.byType(PillButton)), const Rect.fromLTRB(20, 776, 370, 824));
+    expect(t.getRect(find.byType(PillButton)), const Rect.fromLTRB(24, 768, 366, 824));
     // 往上拖到底，框里全是白的
     await t.dragFrom(const Offset(195, 400), const Offset(0, -600));
     await t.pump();
@@ -216,21 +217,21 @@ void main() {
     files.saveError = false;
     await t.tap(find.text('备份书架'));
     await until(r, find.text('已备份'));
-    expect(files.savedName, matches(RegExp(r'^漫匣备份 \d{4}-\d\d-\d\d\.manxia$')));
+    expect(files.savedName, matches(RegExp(r'^啃书怪备份 \d{4}-\d\d-\d\d\.manxia$')));
     expect(await t.runAsync(r.library.cacheSize), 0); // 不留临时文件
 
     // 选成漫画
     files.picked = '${r.library.paths.comics}/a.zip';
     await t.tap(find.text('恢复书架'));
-    await r.settle();
-    expect(find.text('这不是漫匣的备份文件，或者文件已损坏。书架没有变化。'), findsOneWidget);
+    await until(r, find.text('这不是啃书怪的备份文件，或者文件已损坏。书架没有变化。'));
+    await r.settle(); // 等弹窗升起来
     await t.tap(find.text('知道了'));
     await r.settle();
     files.picked = '${r.dir.path}/备份';
     File(files.picked!).writeAsStringSync('manxia-backup 9 x');
     await t.tap(find.text('恢复书架'));
-    await r.settle();
-    expect(find.text('这份备份来自更新的版本，请先更新漫匣。'), findsOneWidget);
+    await until(r, find.text('这份备份来自更新的版本，请先更新啃书怪。'));
+    await r.settle(); // 等弹窗升起来
     await t.tap(find.text('知道了'));
     await r.settle();
 

@@ -47,9 +47,9 @@ class StartFailedPage extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('书架打不开', style: AppText.title),
+          const Text('书架打不开', style: AppText.heading),
           const SizedBox(height: AppSpace.s),
-          Text('请检查手机空间后重试', style: AppText.small.copyWith(color: AppColors.textSecondary)),
+          Text('请检查手机空间后重试', style: AppText.small.copyWith(color: context.colors.textSecondary)),
           const SizedBox(height: AppSpace.xxl),
           PillButton('重试', width: 200, onTap: onRetry),
         ],
@@ -63,26 +63,17 @@ class ComicApp extends StatelessWidget {
   final Widget home;
 
   @override
-  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
-    value: const SystemUiOverlayStyle(
-      statusBarColor: Colors.transparent,
-      statusBarIconBrightness: Brightness.light,
-      statusBarBrightness: Brightness.dark,
-      systemNavigationBarColor: Colors.transparent,
-      systemNavigationBarIconBrightness: Brightness.light,
-      systemNavigationBarContrastEnforced: false,
+  Widget build(BuildContext context) => MaterialApp(
+    title: '啃书怪',
+    debugShowCheckedModeBanner: false,
+    // 跟随系统（方案 6.2）
+    theme: appTheme(Brightness.light),
+    darkTheme: appTheme(),
+    builder: (context, child) => AnnotatedRegion(
+      value: systemBars(lightIcons: context.colors.dark),
+      // iPhone 最大能放到 3 倍多，那时一行放不下几个字；和安卓一样最多 2 倍
+      child: MediaQuery.withClampedTextScaling(maxScaleFactor: 2, child: child!),
     ),
-    child: MaterialApp(
-      title: '漫匣',
-      debugShowCheckedModeBanner: false,
-      theme: appTheme(),
-      // 界面只有深色；不固定的话，手机用浅色模式时玻璃会先亮一下再变暗
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(platformBrightness: Brightness.dark),
-        // iPhone 最大能放到 3 倍多，那时一行放不下几个字；和安卓一样最多 2 倍
-        child: MediaQuery.withClampedTextScaling(maxScaleFactor: 2, child: child!),
-      ),
-      home: home,
-    ),
+    home: home,
   );
 }

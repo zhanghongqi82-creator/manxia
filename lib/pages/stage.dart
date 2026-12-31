@@ -7,6 +7,10 @@ import 'package:flutter/physics.dart';
 
 import '../data/cover_look.dart';
 import '../data/db.dart';
+import '../data/importer.dart';
+import '../novel/novel_layout.dart' show NovelCover;
+import '../ui/controls.dart';
+import '../ui/icons.dart';
 import '../ui/monster.dart';
 import '../ui/tokens.dart';
 import 'shelf_sheets.dart';
@@ -35,8 +39,21 @@ class Stage extends StatefulWidget {
     required this.onOpen,
     this.onLongPress,
     this.flying,
+    this.task,
+    this.waiting = 0,
+    this.onCancel,
+    this.onQueue,
+    this.header,
     super.key,
   });
+
+  /// 正在导入的那本，排在最前面；[waiting] 是后面还有几本在排队。
+  final ImportTask? task;
+  final int waiting;
+  final VoidCallback? onCancel, onQueue;
+
+  /// 标题和按钮，跟着舞台一起滚走。
+  final Widget? header;
 
   /// 正在飞出去看的那本，原位置先空着。
   final int? flying;
@@ -44,6 +61,11 @@ class Stage extends StatefulWidget {
   final String Function(Book) coverOf;
   final ValueChanged<Book> onOpen;
   final ValueChanged<Book>? onLongPress;
+
+  int get count => books.length + (task == null ? 0 : 1);
+
+  /// 第 [i] 个是哪本书；空是正在导入的。
+  Book? at(int i) => task == null ? books[i] : (i == 0 ? null : books[i - 1]);
 
   static double scaleOf(BuildContext context) => (MediaQuery.sizeOf(context).height / 844).clamp(.78, 1).toDouble();
   static double heightOf(BuildContext context) => MediaQuery.paddingOf(context).top + 172 * scaleOf(context) + 352;
@@ -66,14 +88,26 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
   static const _rest = Offset(-.1, .75);
   static const _spring = SpringDescription(mass: 1, stiffness: 170, damping: 22);
 
-  Book get current => widget.books[_index];
+  Book? get current => widget.at(_index);
+  int get _last => widget.count - 1;
+
+  /// 第 [at] 个离第一个多远。导入那本更宽，后面的多让开一些。
+  double _place(double at) => at * _Metrics.gap + (widget.task == null ? 0 : 40 * min(at, 1));
 
   /// 当前这本大书在屏幕上的位置，开书和合书的动画从这里出发、回到这里。
   Rect? coverRect(int id) {
     final box = _center.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.attached || widget.books.isEmpty || current.id != id) return null;
+    if (box == null || !box.attached || widget.count == 0 || current?.id != id) return null;
     final rect = box.localToGlobal(Offset.zero) & box.size;
     return rect.bottom < 80 ? null : rect;
+  }
+
+  final _monsterKey = GlobalKey();
+
+  /// 怪兽在屏幕上的位置，关灯时眼睛留在原处。
+  Rect? get monsterRect {
+    final box = _monsterKey.currentContext?.findRenderObject() as RenderBox?;
+    return box == null || !box.attached ? null : box.localToGlobal(Offset.zero) & box.size;
   }
 
   @override
@@ -90,13 +124,19 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
   void didUpdateWidget(Stage oldWidget) {
     super.didUpdateWidget(oldWidget);
     _load();
-    if (widget.books.isEmpty) return;
+    if (widget.count == 0) return;
     // 排序变了也停在同一本；这本不在了就回到第一本
-    final id = _index < oldWidget.books.length ? oldWidget.books[_index].id : -1;
-    final to = max(0, widget.books.indexWhere((b) => b.id == id));
-    if (to != _index || _index >= widget.books.length) {
+    final id = _index < oldWidget.count ? (oldWidget.at(_index)?.id ?? -1) : -2;
+    final to = max(0, [for (var i = 0; i < widget.count; i++) widget.at(i)?.id ?? -1].indexOf(id));
+    if (to != _index || _index >= widget.count) {
       _index = to;
       _at.value = to.toDouble();
+    }
+    // 刚开始导入时先看进度，之后用户滑到哪就停在哪
+    if (oldWidget.task == null && widget.task != null && to != 0) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.task != null) go(0);
+      });
     }
   }
 
@@ -137,10 +177,16 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
     }
   }
 
-  CoverLook _look(int i) => _looks[widget.coverOf(widget.books[i])] ?? CoverLook.fallback;
+  CoverLook _look(int i) {
+    final book = widget.at(i), dark = context.colors.dark;
+    var look = book == null ? CoverLook.fallback : _looks[widget.coverOf(book)] ?? CoverLook.fallback;
+    // 没有封面图的小说，跟着生成的封面走
+    if (book != null && book.novel && look.glow == null) look = CoverLook(NovelCover.colorOf(book.title));
+    return dark ? CoverLook(Color.lerp(look.color, Colors.black, .5)!, look.glow) : look;
+  }
 
   void _onMove() {
-    final last = widget.books.length - 1;
+    final last = _last;
     final near = _at.value.round().clamp(0, last);
     if (near != _index) {
       setState(() => _index = near);
@@ -155,7 +201,7 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
       _settle?.cancel();
       _monster.setDuck(true, animate: !MediaQuery.disableAnimationsOf(context));
     }
-    final last = widget.books.length - 1;
+    final last = _last;
     var to = _from - moved / _Metrics.gap;
     // 到头了还能拉一点
     if (to < 0) to *= .35;
@@ -164,7 +210,7 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
   }
 
   void _release(double velocity) {
-    final last = widget.books.length - 1;
+    final last = _last;
     final pages = -velocity / _Metrics.gap;
     // 拉过两成或轻轻一甩就换，一次最多换一本
     final base = _from.round(), pull = _at.value + pages * .18 - base;
@@ -193,8 +239,9 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
 
   /// 直接停在这本上，不播动画。
   void show(int id) {
-    final to = widget.books.indexWhere((b) => b.id == id);
-    if (to < 0 || to == _index) return;
+    final at = widget.books.indexWhere((b) => b.id == id);
+    final to = at + widget.count - widget.books.length;
+    if (at < 0 || to == _index) return;
     setState(() => _index = to);
     _at.value = to.toDouble();
   }
@@ -209,15 +256,15 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final books = widget.books;
-    if (books.isEmpty) return const SizedBox.shrink();
-    final book = current, k = Stage.scaleOf(context);
+    if (widget.count == 0) return const SizedBox.shrink();
+    final book = current, task = widget.task, k = Stage.scaleOf(context);
     final top = MediaQuery.paddingOf(context).top + 172 * k;
-    final last = books.length - 1;
+    final last = _last;
+    String name(int i) => widget.at(i)?.title ?? task!.title;
     return SizedBox(
       height: Stage.heightOf(context),
       child: ClipRRect(
-        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(40)),
+        borderRadius: const BorderRadius.vertical(bottom: Radius.circular(44)),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onHorizontalDragStart: last == 0
@@ -246,15 +293,17 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
                 top: top,
                 height: _Metrics.height,
                 child: Semantics(
-                  button: true,
-                  label: '${book.title}，${progressText(book)}',
+                  button: book != null,
+                  label: book == null
+                      ? '${_doing(task!)}《${task.title}》，${_percent(task)}%'
+                      : '${book.title}，${progressText(book)}',
                   value: last == 0 ? null : '第 ${_index + 1} 本，共 ${last + 1} 本',
-                  increasedValue: _index < last ? books[_index + 1].title : null,
-                  decreasedValue: _index > 0 ? books[_index - 1].title : null,
+                  increasedValue: _index < last ? name(_index + 1) : null,
+                  decreasedValue: _index > 0 ? name(_index - 1) : null,
                   onIncrease: _index < last ? () => go(_index + 1) : null,
                   onDecrease: _index > 0 ? () => go(_index - 1) : null,
-                  onTap: () => widget.onOpen(book),
-                  onLongPress: widget.onLongPress == null ? null : () => widget.onLongPress!(book),
+                  onTap: book == null ? null : () => widget.onOpen(book),
+                  onLongPress: book == null || widget.onLongPress == null ? null : () => widget.onLongPress!(book),
                   excludeSemantics: true,
                   child: Stack(
                     alignment: Alignment.center,
@@ -265,16 +314,20 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
                       for (final i in [
                         for (var i = 0; i <= last; i++) i,
                       ]..sort((a, b) => (b - _index).abs().compareTo((a - _index).abs())))
-                        StageBook(
-                          key: ValueKey(books[i].id),
-                          at: _at,
-                          index: i,
-                          color: _look(i).color,
-                          onTap: () => i == _index ? widget.onOpen(books[i]) : go(i),
-                          onLongPress: widget.onLongPress == null ? null : () => widget.onLongPress!(books[i]),
-                          hidden: books[i].id == widget.flying,
-                          child: BookCover(books[i], file: widget.coverOf(books[i])),
-                        ),
+                        if (widget.at(i) case final b?)
+                          StageBook(
+                            key: ValueKey(b.id),
+                            at: _at,
+                            index: i,
+                            place: _place,
+                            color: _look(i).color,
+                            onTap: () => i == _index ? widget.onOpen(b) : go(i),
+                            onLongPress: widget.onLongPress == null ? null : () => widget.onLongPress!(b),
+                            hidden: b.id == widget.flying,
+                            child: BookCover(b, file: widget.coverOf(b)),
+                          )
+                        else
+                          _ImportBook(_percent(task!), at: _at, place: _place, onTap: () => i == _index ? null : go(i)),
                     ],
                   ),
                 ),
@@ -283,41 +336,180 @@ class StageState extends State<Stage> with TickerProviderStateMixin {
                 left: 0,
                 right: 0,
                 top: top - 240 * k * Monster.grip,
-                child: Center(child: Monster(_monster, width: 240 * k)),
+                child: Center(child: Monster(_monster, width: 240 * k, key: _monsterKey)),
               ),
               Positioned(
                 left: 24,
                 right: 24,
                 top: top + 258,
                 child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.end,
+                  crossAxisAlignment: book == null ? CrossAxisAlignment.center : CrossAxisAlignment.end,
                   children: [
                     Expanded(
-                      child: ExcludeSemantics(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            _RisingTitle(book.title, _enter),
-                            Text(
-                              progressText(book),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textScaler: TextScaler.noScaling,
-                              style: AppText.smallMedium.copyWith(color: Colors.white),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          ExcludeSemantics(child: _RisingTitle(book?.title ?? task!.title, _enter)),
+                          if (book != null)
+                            ExcludeSemantics(child: _line(progressText(book)))
+                          else if (widget.waiting == 0)
+                            ExcludeSemantics(child: _line(_doing(task!)))
+                          else
+                            Semantics(
+                              button: true,
+                              label: '还有 ${widget.waiting} 本在排队',
+                              excludeSemantics: true,
+                              onTap: widget.onQueue,
+                              child: GestureDetector(
+                                behavior: HitTestBehavior.opaque,
+                                onTap: widget.onQueue,
+                                // 往下多留一截，好点
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 14, right: AppSpace.l),
+                                  child: _line('${_doing(task!)} · 还有 ${widget.waiting} 本'),
+                                ),
+                              ),
                             ),
-                          ],
-                        ),
+                        ],
                       ),
                     ),
                     const SizedBox(width: AppSpace.m),
-                    _GoButton(stageAction(book), onTap: () => widget.onOpen(book)),
+                    if (book != null)
+                      _GoButton(stageAction(book), onTap: () => widget.onOpen(book))
+                    else
+                      RoundButton(
+                        AppIcons.close,
+                        label: '取消导入《${task!.title}》',
+                        color: const Color(0x38FFFFFF),
+                        iconColor: Colors.white,
+                        onTap: widget.onCancel ?? () {},
+                      ),
                   ],
                 ),
               ),
+              if (widget.header != null) Positioned(left: 0, right: 0, top: 0, child: widget.header!),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+Widget _line(String text) => Text(
+  text,
+  maxLines: 1,
+  overflow: TextOverflow.ellipsis,
+  textScaler: TextScaler.noScaling,
+  style: AppText.smallMedium.copyWith(color: Colors.white),
+);
+
+String _doing(ImportTask t) => t.progress == null ? '等待导入' : (t.converting ? '正在转换' : '正在导入');
+int _percent(ImportTask t) => ((t.progress ?? 0) * 100).floor().clamp(0, 100);
+
+/// 正在导入的书：一本白书，紫色从下往上涨，就是进度（12-04）。
+class _ImportBook extends StatelessWidget {
+  const _ImportBook(this.percent, {required this.at, required this.place, required this.onTap});
+  final int percent;
+  final Animation<double> at;
+  final double Function(double) place;
+  final VoidCallback onTap;
+
+  static const _size = Size(266, 226);
+  static const _radius = BorderRadius.horizontal(left: Radius.circular(6), right: Radius.circular(18));
+
+  @override
+  Widget build(BuildContext context) {
+    Widget sheet(Color color, double dx, double dy) => Positioned(
+      left: dx,
+      top: dy,
+      right: -dx,
+      bottom: -dy,
+      child: DecoratedBox(decoration: BoxDecoration(color: color, borderRadius: _radius)),
+    );
+    const number = TextStyle(
+      fontSize: 112,
+      height: 120 / 112,
+      fontWeight: FontWeight.w700,
+      color: Color(0xFF3A1A8A),
+      letterSpacing: -4,
+    );
+    final book = GestureDetector(
+      onTap: onTap,
+      child: SizedBox.fromSize(
+        size: _size,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            sheet(const Color(0xFFCDC2AE), 8, 5),
+            sheet(const Color(0xFFF2EADB), 4, 3),
+            Positioned.fill(
+              child: ClipRRect(
+                borderRadius: _radius,
+                child: ColoredBox(
+                  color: Colors.white,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      TweenAnimationBuilder(
+                        tween: Tween(end: percent / 100),
+                        duration: motion(context, 300),
+                        builder: (_, value, _) => FractionallySizedBox(
+                          alignment: Alignment.bottomCenter,
+                          heightFactor: value,
+                          child: const DecoratedBox(
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                begin: Alignment.topCenter,
+                                end: Alignment.bottomCenter,
+                                colors: [Color(0xFFCDB4FA), Color(0xFFA47BEE)],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(AppSpace.l, AppSpace.xl, AppSpace.l, 0),
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text.rich(
+                            TextSpan(
+                              text: '$percent',
+                              style: number,
+                              children: const [TextSpan(text: '%', style: TextStyle(fontSize: 48))],
+                            ),
+                            textScaler: TextScaler.noScaling,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    return AnimatedBuilder(
+      animation: at,
+      child: book,
+      builder: (_, child) {
+        final offset = -at.value;
+        if (offset.abs() >= 2) return const SizedBox.shrink();
+        final a = offset.clamp(-1.6, 1.6);
+        return OverflowBox(
+          maxWidth: double.infinity,
+          child: Transform(
+            alignment: Alignment.center,
+            transform: Matrix4.identity()
+              ..setEntry(3, 2, -1 / 1100)
+              ..translateByDouble(-place(at.value), (_Metrics.height - _size.height) / -2 + a.abs() * 12, -a.abs() * 90, 1)
+              ..rotateY(-a * pi / 6),
+            child: child,
+          ),
+        );
+      },
     );
   }
 }
@@ -336,9 +528,11 @@ class StageBook extends StatelessWidget {
     required this.onTap,
     this.hidden = false,
     this.onLongPress,
+    this.place,
     super.key,
   });
   final bool hidden;
+  final double Function(double)? place;
   final Animation<double> at;
   final int index;
   final Color color;
@@ -362,7 +556,9 @@ class StageBook extends StatelessWidget {
         final a = offset.clamp(-1.6, 1.6), angle = -a * pi / 6;
         final base = Matrix4.identity()
           ..setEntry(3, 2, -1 / 1100)
-          ..translateByDouble(offset * _Metrics.gap, a.abs() * 12, -a.abs() * 90, 1)
+          ..translateByDouble(
+            place == null ? offset * _Metrics.gap : place!(index + 0.0) - place!(at.value),
+            a.abs() * 12, -a.abs() * 90, 1)
           ..rotateY(angle);
         Matrix4 part(double x, double z, double turn) => base.clone()
           ..translateByDouble(x, 0, z, 1)
@@ -417,12 +613,17 @@ class StageBook extends StatelessWidget {
 
 /// 封面加书脊旁的折痕光影。开书时飞起来的也是它。
 class BookFront extends StatelessWidget {
-  const BookFront({required this.child, super.key});
+  const BookFront({
+    required this.child,
+    this.radius = const BorderRadius.horizontal(left: Radius.circular(4), right: Radius.circular(8)),
+    super.key,
+  });
   final Widget child;
+  final BorderRadius radius;
 
   @override
   Widget build(BuildContext context) => ClipRRect(
-    borderRadius: const BorderRadius.horizontal(left: Radius.circular(4), right: Radius.circular(8)),
+    borderRadius: radius,
     child: DecoratedBox(
       position: DecorationPosition.foreground,
       decoration: const BoxDecoration(
@@ -432,11 +633,44 @@ class BookFront extends StatelessWidget {
         ),
       ),
       child: ColoredBox(
-        color: AppColors.surface,
+        color: context.colors.card,
         child: SizedBox.expand(child: child),
       ),
     ),
   );
+}
+
+/// 正面朝前、右边和下边露一点书页的书，格子和弹窗里用。
+class SmallBook extends StatelessWidget {
+  const SmallBook({required this.child, this.pages = 1, super.key});
+  final Widget child;
+
+  /// 书页露多少，小图里用小一点的。
+  final double pages;
+
+  static const _radius = BorderRadius.horizontal(left: Radius.circular(3), right: Radius.circular(7));
+
+  @override
+  Widget build(BuildContext context) {
+    Widget sheet(double x, double y, Color color, [List<BoxShadow>? shadow]) => Positioned(
+      left: x * pages,
+      top: y * pages,
+      right: (4 - x) * pages,
+      bottom: -y * pages,
+      child: DecoratedBox(decoration: BoxDecoration(color: color, borderRadius: _radius, boxShadow: shadow)),
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        sheet(8, 4, const Color(0xFFCCBFAB), const [
+          BoxShadow(color: Color(0x61140533), offset: Offset(0, 14), blurRadius: 22),
+          BoxShadow(color: Color(0x33140533), offset: Offset(0, 4), blurRadius: 6),
+        ]),
+        sheet(6, 2, const Color(0xFFF2EBDB)),
+        Positioned.fill(child: BookFront(radius: _radius, child: child)),
+      ],
+    );
+  }
 }
 
 class _PageEdge extends StatelessWidget {
@@ -613,25 +847,21 @@ class _GoButton extends StatelessWidget {
       onTap: onTap,
       child: Container(
         height: 56,
-        padding: const EdgeInsets.only(left: 16, right: 22),
-        decoration: const ShapeDecoration(
-          shape: StadiumBorder(),
-          gradient: LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [Color(0xFF8655D8), Color(0xFF6E3BC2)],
-          ),
-          shadows: [BoxShadow(color: Color(0x55000000), offset: Offset(0, 10), blurRadius: 24)],
+        padding: const EdgeInsets.only(left: 18, right: 24),
+        decoration: ShapeDecoration(
+          shape: const StadiumBorder(),
+          gradient: context.colors.primaryGradient,
+          shadows: const [BoxShadow(color: Color(0x55000000), offset: Offset(0, 10), blurRadius: 24)],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.play_arrow_rounded, color: Colors.white),
-            const SizedBox(width: AppSpace.xs),
+            AppIcon(AppIcons.play, size: 22, color: context.colors.onPrimary),
+            const SizedBox(width: AppSpace.s),
             Text(
               text,
               textScaler: TextScaler.noScaling,
-              style: const TextStyle(fontSize: 17, height: 24 / 17, fontWeight: FontWeight.w700, color: Colors.white),
+              style: AppText.button.copyWith(color: context.colors.onPrimary),
             ),
           ],
         ),

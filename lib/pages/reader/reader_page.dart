@@ -29,7 +29,9 @@ import 'zoom.dart';
 /// iOS 从左边缘右滑优先当作翻页，用返回按钮退出。
 class ReaderRoute extends MaterialPageRoute<String> {
   ReaderRoute(Book book, {int? chapter}) : super(
-        builder: (_) => book.novel ? NovelPage(book, chapter: chapter) : ReaderPage(book, chapter: chapter),
+        builder: (_) => DarkScope(
+          child: book.novel ? NovelPage(book, chapter: chapter) : ReaderPage(book, chapter: chapter),
+        ),
       );
   @override
   bool get popGestureEnabled => defaultTargetPlatform != TargetPlatform.iOS && super.popGestureEnabled;

@@ -3,6 +3,8 @@ import 'dart:math';
 
 import 'package:flutter/material.dart';
 
+import 'tokens.dart';
+
 /// 眼睛的状态：往哪看、眨到哪了、缩没缩到书后面。画面只在它变化时重画。
 class MonsterController extends ChangeNotifier {
   MonsterController(TickerProvider vsync)
@@ -79,9 +81,9 @@ class Monster extends StatelessWidget {
   final MonsterController controller;
   final double width;
 
-  static const _ratio = .664;
-  static const grip = _ratio * .714;
-  static double heightOf(double width) => width * _ratio;
+  static const ratio = .664;
+  static const grip = ratio * .714;
+  static double heightOf(double width) => width * ratio;
 
   @override
   Widget build(BuildContext context) {
@@ -101,7 +103,13 @@ class Monster extends StatelessWidget {
               child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  Image.asset('assets/images/monster.webp', filterQuality: FilterQuality.medium),
+                  Image.asset(
+                    'assets/images/monster.webp',
+                    filterQuality: FilterQuality.medium,
+                    // 深色时压暗一点，不刺眼
+                    color: context.colors.dark ? const Color(0xFFCFC8DC) : null,
+                    colorBlendMode: BlendMode.modulate,
+                  ),
                   CustomPaint(painter: _MonsterEyes(controller)),
                 ],
               ),
@@ -128,15 +136,20 @@ class _MonsterEyes extends CustomPainter {
   final MonsterController c;
   @override
   void paint(Canvas canvas, Size size) {
-    for (final (left, top, width) in const [(.291, .268, .222), (.514, .23, .198)]) {
-      final d = size.width * width;
-      paintEye(canvas, Rect.fromLTWH(size.width * left, size.height * top, d, d), c.look, c.lid, white: false);
+    for (final eye in monsterEyes(size)) {
+      paintEye(canvas, eye, c.look, c.lid, white: false);
     }
   }
 
   @override
   bool shouldRepaint(_MonsterEyes old) => old.c != c;
 }
+
+/// 两只眼睛在怪兽身上的位置。
+List<Rect> monsterEyes(Size size) => [
+  for (final (left, top, width) in const [(.291, .268, .222), (.514, .23, .198)])
+    Rect.fromLTWH(size.width * left, size.height * top, size.width * width, size.width * width),
+];
 
 const _lidColors = LinearGradient(
   begin: Alignment.topCenter,

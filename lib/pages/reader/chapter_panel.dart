@@ -269,7 +269,7 @@ class _ChaptersState extends State<_Chapters> {
         _Head(
           widget.head,
           trailing: TextButton(
-            style: linkStyle.copyWith(
+            style: linkStyle(context).copyWith(
               padding: const WidgetStatePropertyAll(EdgeInsets.zero),
               alignment: Alignment.centerRight,
             ),

@@ -121,7 +121,7 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
     final now = DateTime.now();
     String two(int v) => '$v'.padLeft(2, '0');
     // 一定要有后缀：小米的文件选择器不显示没有后缀的文件
-    final name = '漫匣备份 ${now.year}-${two(now.month)}-${two(now.day)}.manxia';
+    final name = '啃书怪备份 ${now.year}-${two(now.month)}-${two(now.day)}.manxia';
     // 先写在 App 里，存好后删掉
     final temp = File('${_library.paths.cache}/backup/$name');
     var text = '没有备份，请重试';
@@ -203,17 +203,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
         _Group('备份', [
           ListRow(
             '备份书架',
-            color: hasBooks ? AppColors.accent : AppColors.disabled,
+            color: hasBooks ? context.colors.accent : context.colors.disabled,
             onTap: hasBooks ? () => _once(_backup) : null,
           ),
-          ListRow('恢复书架', color: AppColors.accent, onTap: () => _once(_restore)),
+          ListRow('恢复书架', color: context.colors.accent, onTap: () => _once(_restore)),
         ]),
         _Group('存储', [
           ListRow('书架占用', loading: _comics == null && _slow, note: _comics == null ? null : formatSize(_comics!)),
           ListRow(
             '清理图片缓存',
-            color: off ? AppColors.disabled : (canClear ? AppColors.accent : AppColors.text),
-            noteColor: off ? AppColors.disabled : AppColors.textSecondary,
+            color: off ? context.colors.disabled : (canClear ? context.colors.accent : null),
+            noteColor: off ? context.colors.disabled : null,
             loading: _clearing || (cache == null && _slow),
             note: cache == null ? null : formatSize(cache),
             onTap: canClear ? _clear : null,
@@ -264,10 +264,10 @@ class _Group extends StatelessWidget {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Padding(
             padding: const EdgeInsets.only(left: AppSpace.l, bottom: AppSpace.s),
-            child: Text(title, style: AppText.small.copyWith(color: AppColors.textSecondary)),
+            child: Text(title, style: AppText.small.copyWith(color: context.colors.textSecondary)),
           ),
           DecoratedBox(
-            decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppRadius.row)),
+            decoration: BoxDecoration(color: context.colors.card, borderRadius: BorderRadius.circular(AppRadius.row)),
             child: Column(children: rows),
           ),
         ]),
@@ -329,7 +329,7 @@ class _LicensesPageState extends State<LicensesPage> {
             for (final (i, l) in list.indexed)
               DecoratedBox(
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
+                  color: context.colors.card,
                   borderRadius: BorderRadius.vertical(
                     top: Radius.circular(i == 0 ? AppRadius.row : 0),
                     bottom: Radius.circular(i == list.length - 1 ? AppRadius.row : 0),
@@ -345,7 +345,7 @@ class _LicensesPageState extends State<LicensesPage> {
                       builder: (_) => SettingsFrame(title: l.name, children: [
                         // 有的许可很长，拆成段落才滚得动
                         for (final (j, text) in l.texts.indexed) ...[
-                          if (j > 0) const Divider(height: AppSpace.xxxl, color: AppColors.progressTrack),
+                          if (j > 0) Divider(height: AppSpace.xxxl, color: context.colors.track),
                           for (final p in text.split('\n\n'))
                             Padding(
                               padding: const EdgeInsets.only(bottom: AppSpace.xl),

@@ -2,11 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
-import 'glass.dart';
 import 'icons.dart';
+import 'panel.dart';
 import 'tokens.dart';
 
-/// 胶囊按钮，高 48。主按钮用强调色，次要按钮用半透明白。
+/// 胶囊按钮，高 56。主按钮是紫色渐变，次要按钮是浅色块；[danger] 只把字变红。
 class PillButton extends StatelessWidget {
   const PillButton(this.text, {required this.onTap, this.primary = true, this.danger = false, this.loading = false, this.width, super.key});
   final String text;
@@ -18,28 +18,90 @@ class PillButton extends StatelessWidget {
   final double? width;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    width: width,
-    child: FilledButton(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size(AppSpace.touch, AppSpace.touch),
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.m),
-        backgroundColor: danger ? AppColors.danger : (primary ? AppColors.accent : AppColors.secondaryButton),
-        foregroundColor: danger ? AppColors.onDanger : (primary ? AppColors.onAccent : AppColors.text),
-        shape: const StadiumBorder(),
-        textStyle: AppText.bodyMedium,
-        elevation: 0,
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = primary ? colors.onPrimary : (danger ? colors.danger : colors.text);
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      container: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: loading ? null : onTap,
+        child: Opacity(
+          opacity: onTap == null ? .4 : 1,
+          child: Container(
+            width: width,
+            constraints: const BoxConstraints(minHeight: 56, minWidth: AppSpace.touch),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.m, vertical: AppSpace.s),
+            decoration: ShapeDecoration(
+              shape: const StadiumBorder(),
+              color: primary ? null : colors.block,
+              gradient: primary ? colors.primaryGradient : null,
+              shadows: primary ? primaryShadow : null,
+            ),
+            child: Center(
+              widthFactor: 1,
+              heightFactor: 1,
+              child: loading
+                  ? _ButtonLoading(text, color)
+                  : Text(text, textAlign: TextAlign.center, style: AppText.button.copyWith(color: color)),
+            ),
+          ),
+        ),
       ),
-      onPressed: loading ? () {} : onTap,
-      child: loading ? _ButtonLoading(text) : Text(text, textAlign: TextAlign.center),
+    );
+  }
+}
+
+/// 主按钮下面的紫色影子。
+const primaryShadow = [BoxShadow(color: Color(0x5C330F6B), offset: Offset(0, 10), blurRadius: 22)];
+
+/// 圆形的图标按钮。不给 [color] 时是浅色块；给透明色就只剩图标。
+class RoundButton extends StatelessWidget {
+  const RoundButton(this.icon, {required this.label, required this.onTap, this.color, this.iconColor, this.size = 48, super.key});
+  final AppIcons icon;
+
+  /// 读屏时念的名称
+  final String label;
+  final VoidCallback onTap;
+  final Color? color, iconColor;
+
+  /// 画出来多大；点击区不小于 48。
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: label,
+    excludeFromSemantics: true,
+    child: Semantics(
+      button: true,
+      label: label,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: SizedBox.square(
+          dimension: size < AppSpace.touch ? AppSpace.touch : size,
+          child: Center(
+            child: Container(
+              width: size,
+              height: size,
+              alignment: Alignment.center,
+              decoration: ShapeDecoration(color: color ?? context.colors.block, shape: const CircleBorder()),
+              child: AppIcon(icon, size: 24, color: iconColor ?? context.colors.text),
+            ),
+          ),
+        ),
+      ),
     ),
   );
 }
 
 /// 先还是文字，过一会儿换成加载动画，免得一闪而过。
 class _ButtonLoading extends StatefulWidget {
-  const _ButtonLoading(this.text);
+  const _ButtonLoading(this.text, this.color);
   final String text;
+  final Color color;
   @override
   State<_ButtonLoading> createState() => _ButtonLoadingState();
 }
@@ -62,42 +124,9 @@ class _ButtonLoadingState extends State<_ButtonLoading> {
 
   @override
   Widget build(BuildContext context) => _show
-      ? const LoadingIcon(size: 24, color: AppColors.onAccent)
-      : Text(widget.text, textAlign: TextAlign.center);
+      ? LoadingIcon(size: 24, color: widget.color)
+      : Text(widget.text, textAlign: TextAlign.center, style: AppText.button.copyWith(color: widget.color));
 }
-
-/// 弹窗的外形。键盘弹出时往上让，放不下时可以滚动。
-Future<T?> _showDialog<T>(BuildContext context, {required WidgetBuilder builder, bool dismissible = false}) =>
-    showGeneralDialog<T>(
-      context: context,
-      barrierColor: AppColors.scrim,
-      barrierDismissible: dismissible,
-      barrierLabel: '关闭',
-      transitionDuration: motion(context, 200),
-      pageBuilder: (context, _, _) => AnimatedPadding(
-        duration: motion(context, 150),
-        curve: Curves.easeOut,
-        padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.xxxl, vertical: AppSpace.l),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 326),
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: AppGlass(
-                    tone: GlassTone.regular,
-                    padding: const EdgeInsets.fromLTRB(AppSpace.xl, AppSpace.xxl, AppSpace.xl, AppSpace.xl),
-                    child: builder(context),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
 
 class _DialogBody extends StatelessWidget {
   const _DialogBody({required this.title, this.message, this.input, required this.buttons});
@@ -111,13 +140,13 @@ class _DialogBody extends StatelessWidget {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Text(title, style: AppText.title, maxLines: 3, overflow: TextOverflow.ellipsis),
+      PanelTitle(title),
       if (message != null) ...[
-        const SizedBox(height: AppSpace.s),
-        Text(message!, style: AppText.small.copyWith(color: AppColors.textOnGlass)),
+        const SizedBox(height: 6),
+        Text(message!, style: AppText.bodyMedium.copyWith(height: 22 / 16, color: context.colors.textSecondary)),
       ],
-      if (input != null) ...[const SizedBox(height: AppSpace.xxl), input!],
-      const SizedBox(height: AppSpace.xxl),
+      if (input != null) ...[const SizedBox(height: AppSpace.s), input!],
+      SizedBox(height: input == null ? 28 : AppSpace.m),
       ButtonRow(buttons),
     ],
   );
@@ -138,7 +167,7 @@ class ButtonRow extends StatelessWidget {
 }
 
 /// 只有一个按钮的弹窗，点外面不关闭。
-Future<void> showNotice(BuildContext context, {required String title, String? message}) => _showDialog<void>(
+Future<void> showNotice(BuildContext context, {required String title, String? message}) => showPanel<void>(
   context,
   builder: (context) => PopScope(
     canPop: false,
@@ -150,22 +179,22 @@ Future<void> showNotice(BuildContext context, {required String title, String? me
   ),
 );
 
-/// 不能撤销的操作先确认。点外面等于取消。
+/// 不能撤销的操作先确认。突出的是“取消”，避免误删；点外面也等于取消。
 Future<bool> confirmDanger(
   BuildContext context, {
   required String title,
   required String message,
   required String action,
 }) async =>
-    await _showDialog<bool>(
+    await showPanel<bool>(
       context,
       dismissible: true,
       builder: (context) => _DialogBody(
         title: title,
         message: message,
         buttons: [
-          PillButton('取消', primary: false, onTap: () => Navigator.pop(context, false)),
-          PillButton(action, danger: true, onTap: () => Navigator.pop(context, true)),
+          PillButton(action, primary: false, danger: true, onTap: () => Navigator.pop(context, true)),
+          PillButton('取消', onTap: () => Navigator.pop(context, false)),
         ],
       ),
     ) ??
@@ -179,7 +208,7 @@ Future<T?> confirmAndRun<T extends Object>(
   required String action,
   required Future<T> Function() run,
 }) async {
-  final result = await _showDialog<({T? value, Object? error})>(
+  final result = await showPanel<({T? value, Object? error})>(
     context,
     builder: (_) => _RunDialog<T>(title: title, message: message, action: action, run: run),
   );
@@ -225,8 +254,9 @@ class _RunDialogState<T extends Object> extends State<_RunDialog<T>> {
 }
 
 /// 改名。取消时返回空；点外面不关闭，防止误丢输入。
-Future<String?> askName(BuildContext context, {required String title, required String name}) => _showDialog<String>(
+Future<String?> askName(BuildContext context, {required String title, required String name}) => showPanel<String>(
   context,
+  monster: false,
   builder: (_) => _NameDialog(title: title, name: name),
 );
 
@@ -255,40 +285,46 @@ class _NameDialogState extends State<_NameDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final border = OutlineInputBorder(
-      borderRadius: BorderRadius.circular(AppRadius.input),
-      borderSide: BorderSide(color: _empty ? AppColors.danger : AppColors.accent, width: 2),
-    );
+    final colors = context.colors;
     return _DialogBody(
       title: widget.title,
       input: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          TextField(
-            controller: _text,
-            autofocus: true,
-            textInputAction: TextInputAction.done,
-            onEditingComplete: _save, // 名称为空时不收键盘
-            onChanged: (_) {
-              if (_empty) setState(() => _empty = false);
-            },
-            contextMenuBuilder: _chineseMenu,
-            style: AppText.body.copyWith(color: AppColors.text),
-            cursorColor: AppColors.accent,
-            decoration: InputDecoration(
-              isDense: true,
-              filled: true,
-              fillColor: AppColors.selected,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              enabledBorder: border,
-              focusedBorder: border,
+          Container(
+            constraints: const BoxConstraints(minHeight: 52),
+            decoration: BoxDecoration(color: colors.block, borderRadius: BorderRadius.circular(AppRadius.input)),
+            padding: const EdgeInsets.only(left: AppSpace.l),
+            child: Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _text,
+                    autofocus: true,
+                    textInputAction: TextInputAction.done,
+                    onEditingComplete: _save, // 名称为空时不收键盘
+                    onChanged: (_) {
+                      if (_empty) setState(() => _empty = false);
+                    },
+                    contextMenuBuilder: _chineseMenu,
+                    style: AppText.bodyMedium.copyWith(color: colors.text),
+                    cursorColor: colors.accent,
+                    decoration: const InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      contentPadding: EdgeInsets.symmetric(vertical: 14),
+                    ),
+                  ),
+                ),
+                _ClearButton(onTap: _text.clear),
+              ],
             ),
           ),
           if (_empty) ...[
             const SizedBox(height: AppSpace.s),
             Semantics(
               liveRegion: true,
-              child: Text('名称不能为空', style: AppText.small.copyWith(color: AppColors.danger)),
+              child: Text('名称不能为空', style: AppText.small.copyWith(color: colors.danger)),
             ),
           ],
         ],
@@ -301,7 +337,26 @@ class _NameDialogState extends State<_NameDialog> {
   }
 }
 
-/// 搜索框。有内容或正在输入时有描边和清空按钮。
+class _ClearButton extends StatelessWidget {
+  const _ClearButton({required this.onTap});
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: '清空',
+    child: GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: SizedBox.square(
+        dimension: AppSpace.touch,
+        child: Center(child: AppIcon(AppIcons.close, size: 20, color: context.colors.textSecondary)),
+      ),
+    ),
+  );
+}
+
+/// 搜索框，有内容时右边有清空按钮。
 class SearchField extends StatelessWidget {
   const SearchField({required this.controller, required this.focus, required this.hint, super.key});
   final TextEditingController controller;
@@ -309,74 +364,50 @@ class SearchField extends StatelessWidget {
   final String hint;
 
   @override
-  Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([controller, focus]),
-    builder: (context, _) {
-      final filled = controller.text.isNotEmpty;
-      final color = filled || focus.hasFocus ? AppColors.text : AppColors.textSecondary;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: focus.requestFocus,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: AppSpace.touch),
-          decoration: const ShapeDecoration(color: AppColors.surface, shape: StadiumBorder()),
-          // 不能时有时无：层数一变，输入框会重建，键盘就断开了
-          foregroundDecoration: ShapeDecoration(
-            shape: StadiumBorder(
-              side: BorderSide(
-                color: filled || focus.hasFocus ? AppColors.accent : Colors.transparent,
-                width: 1.5,
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: focus.requestFocus,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 52),
+        decoration: BoxDecoration(color: colors.block, borderRadius: BorderRadius.circular(AppRadius.input)),
+        padding: const EdgeInsets.only(left: AppSpace.l),
+        child: Row(
+          children: [
+            AppIcon(AppIcons.search, size: 22, color: colors.textSecondary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                focusNode: focus,
+                autofocus: true,
+                textInputAction: TextInputAction.search,
+                autocorrect: false,
+                contextMenuBuilder: _chineseMenu,
+                style: AppText.bodyMedium.copyWith(color: colors.text),
+                cursorColor: colors.accent,
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(vertical: 14),
+                  hintText: hint,
+                  hintMaxLines: 1,
+                  hintStyle: AppText.bodyMedium.copyWith(color: colors.textSecondary),
+                ),
               ),
             ),
-          ),
-          padding: const EdgeInsets.only(left: AppSpace.l),
-          child: Row(
-            children: [
-              AppIcon(AppIcons.search, size: 20, color: color),
-              const SizedBox(width: AppSpace.s),
-              Expanded(
-                child: TextField(
-                  controller: controller,
-                  focusNode: focus,
-                  textInputAction: TextInputAction.search,
-                  autocorrect: false,
-                  contextMenuBuilder: _chineseMenu,
-                  style: AppText.body.copyWith(color: AppColors.text),
-                  cursorColor: AppColors.accent,
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(vertical: AppSpace.m),
-                    hintText: hint,
-                    hintMaxLines: 1,
-                    hintStyle: AppText.body.copyWith(color: AppColors.textSecondary),
-                  ),
-                ),
-              ),
-              if (!filled)
-                const SizedBox(width: AppSpace.l)
-              else
-                Semantics(
-                  button: true,
-                  label: '清空',
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: () {
-                      controller.clear();
-                      focus.unfocus();
-                    },
-                    child: const SizedBox.square(
-                      dimension: AppSpace.touch,
-                      child: Center(child: AppIcon(AppIcons.close, size: 20, color: AppColors.textSecondary)),
-                    ),
-                  ),
-                ),
-            ],
-          ),
+            ListenableBuilder(
+              listenable: controller,
+              builder: (_, _) => controller.text.isEmpty
+                  ? const SizedBox(width: AppSpace.l)
+                  : _ClearButton(onTap: controller.clear),
+            ),
+          ],
         ),
-      );
-    },
-  );
+      ),
+    );
+  }
 }
 
 /// 没装语言包时，Flutter 的复制粘贴菜单是英文的。
@@ -407,6 +438,7 @@ OverlayEntry? _toast;
 /// 给了 [onUndo] 就带“撤销”，停留 5 秒。
 void showToast(BuildContext context, String text, {double bottom = 56, VoidCallback? onUndo}) {
   _toast?.remove();
+  final overlay = Overlay.of(context, rootOverlay: true);
   late final OverlayEntry entry;
   entry = OverlayEntry(
     builder: (context) => Positioned(
@@ -429,7 +461,7 @@ void showToast(BuildContext context, String text, {double bottom = 56, VoidCallb
     ),
   );
   _toast = entry;
-  Overlay.of(context, rootOverlay: true).insert(entry);
+  overlay.insert(entry);
 }
 
 class _ToastBody extends StatefulWidget {
@@ -462,21 +494,31 @@ class _ToastBodyState extends State<_ToastBody> {
     child: Center(
       child: Material(
         type: MaterialType.transparency,
-        child: AppGlass(
-          radius: 24,
+        child: Container(
+          decoration: BoxDecoration(
+            color: const Color(0xFF2B1C55),
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: const [BoxShadow(color: Color(0x590F0526), offset: Offset(0, 10), blurRadius: 24)],
+          ),
           padding: EdgeInsets.only(left: AppSpace.xl, right: widget.onUndo == null ? AppSpace.xl : AppSpace.s),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 160, minHeight: AppSpace.touch),
+            constraints: const BoxConstraints(minHeight: AppSpace.touch),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Flexible(
-                  child: Text(widget.text, style: AppText.small, textAlign: TextAlign.center),
+                  child: Text(
+                    widget.text,
+                    style: AppText.smallMedium.copyWith(color: Colors.white),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
                 if (widget.onUndo case final undo?)
                   TextButton(
-                    style: linkStyle,
+                    style: linkStyle(context).copyWith(
+                      foregroundColor: const WidgetStatePropertyAll(AppColors.accent), // 提示条一直是深的
+                    ),
                     onPressed: () {
                       undo();
                       widget.onDone();
@@ -493,19 +535,19 @@ class _ToastBodyState extends State<_ToastBody> {
 }
 
 /// 只有字的按钮，点击区不小于 48。
-final linkStyle = TextButton.styleFrom(
+ButtonStyle linkStyle(BuildContext context) => TextButton.styleFrom(
   minimumSize: const Size(AppSpace.touch, AppSpace.touch),
   padding: const EdgeInsets.symmetric(horizontal: AppSpace.m),
   splashFactory: NoSplash.splashFactory,
-  foregroundColor: AppColors.accent,
+  foregroundColor: context.colors.accent,
   textStyle: AppText.smallMedium,
 );
 
 /// 旋转的加载图标。
 class LoadingIcon extends StatefulWidget {
-  const LoadingIcon({this.size = 32, this.color = AppColors.textSecondary, super.key});
+  const LoadingIcon({this.size = 32, this.color, super.key});
   final double size;
-  final Color color;
+  final Color? color;
   @override
   State<LoadingIcon> createState() => _LoadingIconState();
 }
@@ -524,7 +566,7 @@ class _LoadingIconState extends State<LoadingIcon> with SingleTickerProviderStat
     label: '正在加载',
     child: RotationTransition(
       turns: _turn,
-      child: AppIcon(AppIcons.loading, size: widget.size, color: widget.color),
+      child: AppIcon(AppIcons.loading, size: widget.size, color: widget.color ?? context.colors.textSecondary),
     ),
   );
 }
@@ -543,17 +585,20 @@ class TopShade extends StatelessWidget {
   final bool dense;
 
   @override
-  Widget build(BuildContext context) => DecoratedBox(
-    decoration: BoxDecoration(
-      gradient: LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [const Color(0xF7111315), Color(dense ? 0xF7111315 : 0xD6111315), const Color(0x00111315)],
-        stops: [0, dense ? .88 : .62, 1],
+  Widget build(BuildContext context) {
+    final page = context.colors.page;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [page, page.withValues(alpha: dense ? .97 : .92), page.withValues(alpha: 0)],
+          stops: [0, dense ? .88 : .8, 1],
+        ),
       ),
-    ),
-    child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: child),
-  );
+      child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.3, child: child),
+    );
+  }
 }
 
 /// 返回按钮、标题，右边可以再放一个按钮。
@@ -568,22 +613,26 @@ class PageTopBar extends StatelessWidget {
     dense: dense,
     child: Padding(
       padding: EdgeInsets.fromLTRB(
-        AppSpace.l,
-        MediaQuery.paddingOf(context).top + AppSpace.xs,
-        trailing == null ? AppSpace.page : AppSpace.l,
         AppSpace.s,
+        MediaQuery.paddingOf(context).top + 6,
+        trailing == null ? AppSpace.page : AppSpace.s,
+        AppSpace.m,
       ),
       child: Row(
         children: [
-          AppGlassIconButton(
-            icon: const AppIcon(AppIcons.back),
+          RoundButton(
+            AppIcons.back,
             label: '返回',
-            tone: GlassTone.regular,
+            color: Colors.transparent,
             onTap: () => Navigator.maybePop(context),
           ),
-          const SizedBox(width: AppSpace.m),
-          Expanded(child: Text(title, style: AppText.title, maxLines: 1, overflow: TextOverflow.ellipsis)),
-          if (trailing != null) ...[const SizedBox(width: AppSpace.m), trailing!],
+          Expanded(
+            child: Semantics(
+              header: true,
+              child: Text(title, style: AppText.heading, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ),
+          if (trailing != null) ...[const SizedBox(width: AppSpace.s), trailing!],
         ],
       ),
     ),
@@ -598,9 +647,9 @@ String formatSize(int bytes) {
   return '${(bytes / gb).toStringAsFixed(1)} GB';
 }
 
-/// 分段按钮。画出来高 36，点击区高 48。
+/// 分段按钮，高 48，选中的一段是主色。
 class Segments<T> extends StatelessWidget {
-  const Segments(this.items, {required this.selected, required this.onChanged, this.width = 56, super.key});
+  const Segments(this.items, {required this.selected, required this.onChanged, this.width = 64, super.key});
 
   /// 每一段至少多宽。
   final double width;
@@ -609,55 +658,47 @@ class Segments<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
 
   @override
-  Widget build(BuildContext context) => SizedBox(
-    height: AppSpace.touch,
-    child: Stack(
-      children: [
-        const Positioned.fill(
-          top: 2,
-          bottom: 2,
-          child: DecoratedBox(
-            decoration: ShapeDecoration(color: AppColors.secondaryButton, shape: StadiumBorder()),
-          ),
-        ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(width: AppSpace.xs),
-            for (final MapEntry(key: value, value: text) in items.entries)
-              Semantics(
-                button: true,
-                selected: value == selected,
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: () => onChanged(value),
-                  child: Center(
-                    widthFactor: 1,
-                    child: Container(
-                      height: 36,
-                      constraints: BoxConstraints(minWidth: width),
-                      padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
-                      decoration: ShapeDecoration(
-                        color: value == selected ? AppColors.accent.withValues(alpha: .92) : null,
-                        shape: const StadiumBorder(),
-                      ),
-                      child: Center(
-                        widthFactor: 1,
-                        child: Text(
-                          text,
-                          style: AppText.smallMedium.copyWith(
-                            color: value == selected ? AppColors.onAccent : AppColors.text,
-                          ),
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    return Container(
+      height: AppSpace.touch,
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xs),
+      decoration: ShapeDecoration(color: colors.block, shape: const StadiumBorder()),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final MapEntry(key: value, value: text) in items.entries)
+            Semantics(
+              button: true,
+              selected: value == selected,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => onChanged(value),
+                child: Center(
+                  widthFactor: 1,
+                  child: Container(
+                    height: 40,
+                    constraints: BoxConstraints(minWidth: width),
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.l),
+                    decoration: ShapeDecoration(
+                      gradient: value == selected ? colors.primaryGradient : null,
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        text,
+                        style: AppText.smallMedium.copyWith(
+                          color: value == selected ? colors.onPrimary : colors.textSecondary,
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            const SizedBox(width: AppSpace.xs),
-          ],
-        ),
-      ],
-    ),
-  );
+            ),
+        ],
+      ),
+    );
+  }
 }

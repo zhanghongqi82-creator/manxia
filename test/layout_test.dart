@@ -290,7 +290,8 @@ void main() {
       await shot(t, '13排序');
       await t.tapAt(const Offset(200, 5));
       await t.pumpAndSettle();
-      await t.tap(find.byType(TextField)); // 先点，键盘再升起来，和真实顺序一样
+      await t.scrollUntilVisible(find.byTooltip('搜索'), 80, scrollable: find.byType(Scrollable).first);
+      await t.tap(find.byTooltip('搜索')); // 先点，键盘再升起来，和真实顺序一样
       t.view.viewInsets = FakeViewPadding(bottom: size.height * .8);
       await t.pumpAndSettle();
       await t.enterText(find.byType(TextField), '部');
@@ -347,9 +348,9 @@ void main() {
       expect(frame.top, greaterThan(back.bottom));
       expect(frame.bottom, lessThan(t.getRect(find.byType(PillButton)).top));
       if (size.height > 800 && scale == 1) {
-        // Figma 09-09：左右各 40，y 约 200
-        expect((frame.left, frame.width), (40, 310));
-        expect(frame.top, closeTo(200, 6));
+        // Figma 12-21：左右各 45，y 约 212
+        expect((frame.left, frame.width), (45, 300));
+        expect(frame.top, closeTo(212, 16));
       }
       expect(done.bottom, lessThan(size.height - 34));
       await r.end();

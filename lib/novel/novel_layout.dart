@@ -481,38 +481,52 @@ class NovelCover extends StatelessWidget {
   const NovelCover(this.title, {super.key});
   final String title;
 
-  static const _colors = [Color(0xFF1F4A45), Color(0xFF4A3526), Color(0xFF26384F), Color(0xFF3D2C4A), Color(0xFF522A2E)];
+  /// 同一张底图换几种颜色，按书名固定。第一种是原色。
+  static const _tones = [Color(0xFF5C34AA), Color(0xFF8A1B4C), Color(0xFF0F4F6E), Color(0xFF2238A8)];
+
+  static int _tone(String title) => title.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0xffffff) % _tones.length;
+
+  /// 书架上半屏用它当底色。
+  static Color colorOf(String title) => _tones[_tone(title)];
 
   @override
-  Widget build(BuildContext context) => FittedBox(
-    fit: BoxFit.cover,
-    child: Container(
-      width: 108,
-      height: 144,
-      color: _colors[title.codeUnits.fold(0, (h, c) => (h * 31 + c) & 0xffffff) % _colors.length],
-      child: Stack(
-        children: [
-          const Positioned(left: 0, top: 0, bottom: 0, width: 6, child: ColoredBox(color: Color(0x24FFFFFF))),
-          Positioned(
-            left: 16,
-            top: 20,
-            width: 80,
-            child: Text(
-              title,
-              maxLines: 4,
-              overflow: TextOverflow.ellipsis,
-              textScaler: TextScaler.noScaling,
-              style: const TextStyle(
-                color: Color(0xFFF1F3F4),
-                fontSize: 18,
-                height: 26 / 18,
-                fontWeight: FontWeight.w500,
+  Widget build(BuildContext context) {
+    final tone = _tone(title);
+    return FittedBox(
+      fit: BoxFit.cover,
+      child: SizedBox(
+        width: 108,
+        height: 144,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            Image.asset(
+              'assets/images/novel.webp',
+              fit: BoxFit.cover,
+              gaplessPlayback: true,
+              color: tone == 0 ? null : _tones[tone],
+              colorBlendMode: tone == 0 ? null : BlendMode.hue,
+            ),
+            Positioned(
+              left: 16,
+              top: 18,
+              width: 80,
+              child: Text(
+                title,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
+                textScaler: TextScaler.noScaling,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 19,
+                  height: 26 / 19,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
 }
-

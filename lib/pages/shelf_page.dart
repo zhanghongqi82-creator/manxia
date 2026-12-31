@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -10,10 +12,12 @@ import '../data/library.dart';
 import '../novel/decode.dart';
 import '../novel/epub_book.dart';
 import '../ui/controls.dart';
-import '../ui/glass.dart';
 import '../ui/icons.dart';
+import '../ui/monster.dart';
+import '../ui/panel.dart';
 import '../ui/tokens.dart';
 import 'cover_page.dart';
+import 'lights_off.dart';
 import 'open_book.dart';
 import 'reader/chapter_panel.dart';
 import 'reader/novel_page.dart' show novelChapters;
@@ -30,7 +34,8 @@ class ShelfPage extends ConsumerStatefulWidget {
 }
 
 class _ShelfPageState extends ConsumerState<ShelfPage> {
-  var _picking = false, _showing = false;
+  var _picking = false, _showing = false, _searching = false;
+  final _scroll = ScrollController();
 
   final _query = TextEditingController(), _focus = FocusNode();
 
@@ -49,8 +54,33 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
   @override
   void dispose() {
     _query.dispose();
+    _scroll.dispose();
     _focus.dispose();
     super.dispose();
+  }
+
+  bool? _dark;
+  var _current = true, _lightsOff = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // 开着弹窗时怪兽去扒弹窗，书上的先躲起来（DD-028）
+    final current = ModalRoute.of(context)?.isCurrent ?? true;
+    if (current != _current) {
+      _current = current;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _flying == null) _stage.currentState?.hideMonster(!_current);
+      });
+    }
+    // 书架开着时系统切到深色，播一次关灯
+    final dark = context.colors.dark, was = _dark;
+    _dark = dark;
+    if (was == false && dark && current && !_searching && !_away && !MediaQuery.disableAnimationsOf(context)) {
+      _lightsOff = _stage.currentState?.monsterRect != null;
+    } else if (!dark) {
+      _lightsOff = false;
+    }
   }
 
   Future<void> _import() async {
@@ -62,6 +92,8 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
       if (files.isEmpty || !mounted) return;
       setState(() => _novel = null); // 新导入的才看得到
       ref.read(importerProvider.notifier).addAll(files);
+      // 舞台上有进度
+      if (_scroll.hasClients) unawaited(_scroll.animateTo(0, duration: motion(context, 300), curve: Curves.easeOut));
     } on PlatformException {
       if (mounted) await showNotice(context, title: '打不开文件选择器', message: '请稍后再试。');
     } finally {
@@ -116,7 +148,7 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
   }
 
   /// 按书名找，不分大小写。拼音还没选好字时先按已经选好的字找，免得一直闪“没有找到”。
-  static (String, List<Book>) _search(List<Book> books, TextEditingValue query) {
+  static (String, List<Book>) _find(List<Book> books, TextEditingValue query) {
     List<Book> find(String word) => [
       for (final b in books)
         if (b.title.toLowerCase().contains(word.toLowerCase())) b,
@@ -155,7 +187,15 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
     }
   }
 
-  Future<void> _actions(Book book) async {
+  /// 搜索是单独的一层，返回键先退出搜索。
+  void _search(bool on) {
+    _query.clear();
+    _focus.unfocus();
+    if (on == _searching) return;
+    setState(() => _searching = on);
+  }
+
+  Future<void> _actions(Book book, Rect? from) async {
     final library = ref.read(libraryProvider);
     final size = await library.fileSize(book);
     if (!mounted) return;
@@ -163,6 +203,7 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
       context,
       book,
       cover: BookCover(book, file: library.coverOf(book), icon: 24),
+      from: from ?? _onStage?.coverRect(book.id),
       size: size,
       loadChapters: () async {
         if (book.novel) {
@@ -201,7 +242,12 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
 
   Future<void> _changeCover(Book book) async {
     final library = ref.read(libraryProvider);
-    final source = await showCoverSource(context, changed: book.customCover != null, novel: book.novel);
+    final source = await showCoverSource(
+      context,
+      changed: book.customCover != null,
+      novel: book.novel,
+      cover: BookCover(book, file: library.coverOf(book), icon: 24),
+    );
     if (!mounted) return;
     switch (source) {
       case CoverSource.comic:
@@ -254,9 +300,9 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
     );
   }
 
-  void _longPress(Book book) {
+  void _longPress(Book book, [Rect? from]) {
     HapticFeedback.mediumImpact();
-    _then(() => ref.read(libraryProvider).isMissing(book) ? _missing(book) : _actions(book));
+    _then(() => ref.read(libraryProvider).isMissing(book) ? _missing(book) : _actions(book, from));
   }
 
   void _open(Book book, [Rect? from]) =>
@@ -269,12 +315,15 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
   var _away = false;
 
   final _stage = GlobalKey<StageState>();
+
+  /// 看得见的舞台；搜索时它藏着，书从结果里飞出来、飞回去。
+  StageState? get _onStage => _searching ? null : _stage.currentState;
   int? _flying;
 
   /// [from] 是点的那本书在屏幕上的位置；没有就从舞台上找，再没有就用普通的切换。
   Future<void> _read(Book book, {int? chapter, Rect? from}) async {
     if (!mounted || _flying != null) return;
-    final stage = _stage.currentState;
+    final stage = _onStage;
     final start = from ?? stage?.coverRect(book.id);
     final Route<String> route;
     if (start == null) {
@@ -287,7 +336,7 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
         from: start,
         back: () {
           _stage.currentState?.show(book.id);
-          return _stage.currentState?.coverRect(book.id) ?? from;
+          return _onStage?.coverRect(book.id) ?? from;
         },
       );
       route = fly;
@@ -314,10 +363,7 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
       if (s.hasResult) _showResult();
     });
     ref.listen(booksProvider, (_, b) {
-      if (b.value case final list? when list.length <= _few) {
-        _query.clear();
-        _focus.unfocus();
-      }
+      if (b.value case final list? when list.length <= _few) _search(false);
     });
     final books = ref.watch(booksProvider).value;
     final tools = books != null && books.length > _few;
@@ -329,201 +375,435 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
     final tasks = ref.watch(importerProvider.select((s) => s.tasks));
     final empty = books != null && books.isEmpty && tasks.isEmpty;
     final top = MediaQuery.paddingOf(context).top;
-    final staged = books != null && stageBooks(books, ref.read(libraryProvider).isMissing).isNotEmpty;
-    return Scaffold(
-      body: NotificationListener<ScrollUpdateNotification>(
-        onNotification: (n) {
-          final away = n.metrics.axis == Axis.vertical && n.metrics.pixels > 160;
-          if (n.depth == 0 && away != _away) setState(() => _away = away);
-          return false;
-        },
-        child: Stack(
-          children: [
-          if (empty)
-            _EmptyShelf(onImport: _import)
-          else
+    final library = ref.read(libraryProvider);
+    final big = stageBooks(books ?? const [], library.isMissing);
+    final staged = big.isNotEmpty || (tasks.isNotEmpty && books != null);
+    final dark = context.colors.dark;
+
+    final Widget body;
+    if (books == null) {
+      body = const SizedBox.expand();
+    } else if (empty) {
+      body = _EmptyShelf(onImport: _import, onSettings: () => _then(_settings));
+    } else {
+      final shelf = _Grid(
+        scroll: _scroll,
+        top: top + 64,
+        flying: _flying,
+        stage: !staged
+            ? null
+            : Stage(
+                key: _stage,
+                books: big,
+                flying: _flying,
+                coverOf: library.coverOf,
+                onOpen: _open,
+                onLongPress: _longPress,
+                task: tasks.firstOrNull,
+                waiting: tasks.length - 1,
+                onCancel: () {
+                  if (tasks.isEmpty) return;
+                  ref.read(importerProvider.notifier).cancel(tasks.first.id);
+                  showToast(context, '已取消导入');
+                },
+                onQueue: () => _then(() => showImportQueue(context)),
+                header: _TopBar(big: true, top: top, onImport: _import, onSettings: () => _then(_settings)),
+              ),
+        tools: !tools && !both
+            ? null
+            : _Tools(
+                filter: !both
+                    ? null
+                    : Segments<bool?>(
+                        const {null: '全部', false: '漫画', true: '小说'},
+                        selected: _novel,
+                        onChanged: (v) => setState(() => _novel = v),
+                      ),
+                onSearch: tools ? () => _search(true) : null,
+                onSort: tools ? () => _then(_chooseSort) : null,
+              ),
+        books: sorted ?? const [],
+        onOpen: _open,
+        onLongPress: _longPress,
+      );
+      // 搜索时书架留在下面不画，退出后封面和位置都还在
+      body = Stack(
+        fit: StackFit.expand,
+        children: [
+          Offstage(
+            offstage: _searching,
+            child: TickerMode(enabled: !_searching, child: shelf),
+          ),
+          if (_searching)
             ValueListenableBuilder(
               valueListenable: _query,
               builder: (_, query, _) {
-                final (word, found) = _search(sorted ?? const [], tools ? query : TextEditingValue.empty);
-                final library = ref.read(libraryProvider);
-                final big = word.isEmpty ? stageBooks(books ?? const [], library.isMissing) : const <Book>[];
-                return _Grid(
-                  top: top,
-                  flying: _flying,
-                  stage: big.isEmpty
-                      ? null
-                      : Stage(
-                          key: _stage,
-                          books: big,
-                          flying: _flying,
-                          coverOf: library.coverOf,
-                          onOpen: _open,
-                          onLongPress: _longPress,
-                        ),
-                  tools: !tools
-                      ? null
-                      : Row(
-                          children: [
-                            Expanded(child: SearchField(controller: _query, focus: _focus, hint: '搜索书名')),
-                            const SizedBox(width: AppSpace.m),
-                            _SortButton(onTap: () => _then(_chooseSort)),
-                          ],
-                        ),
-                  filter: !both
-                      ? null
-                      : Segments<bool?>(
-                          const {null: '全部', false: '漫画', true: '小说'},
-                          width: 72,
-                          selected: _novel,
-                          onChanged: (v) {
-                            _focus.unfocus();
-                            setState(() => _novel = v);
-                          },
-                        ),
-                  word: word,
-                  tasks: word.isEmpty && _novel == null ? tasks : const [],
-                  books: found,
-                  onOpen: _open,
-                  onLongPress: _longPress,
-                );
+                // 看不到筛选，所以找全部的书
+                final (word, found) = _find(all ?? const [], query);
+                return word.isNotEmpty && found.isEmpty
+                    ? _NotFound(word)
+                    : _Grid(top: top + 98, flying: _flying, books: found, onOpen: _open, onLongPress: _longPress);
               },
             ),
-            ValueListenableBuilder(
-              valueListenable: _query,
-              builder: (_, query, _) => _TopBar(
-                top: top,
-                shade: _away || !staged || query.text.trim().isNotEmpty,
-                empty: empty,
-                onImport: _import,
-                onSettings: () => _then(_settings),
-              ),
+        ],
+      );
+    }
+
+    final bar = _searching
+        ? _SearchBar(top: top, query: _query, focus: _focus, onCancel: () => _search(false))
+        : (books != null && !empty && (!staged || _away)
+              ? _TopBar(big: false, top: top, onImport: _import, onSettings: () => _then(_settings))
+              : const SizedBox.shrink());
+    // 舞台、空书架和弹窗背后都是深的，状态栏图标用白色
+    final lightIcons = dark || empty || !_current || (staged && !_away && !_searching);
+    return PopScope(
+      canPop: !_searching,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _search(false);
+      },
+      child: AnnotatedRegion(
+        value: systemBars(lightIcons: lightIcons, lightNavigation: dark || empty),
+        child: Scaffold(
+          body: NotificationListener<ScrollUpdateNotification>(
+            onNotification: (n) {
+              if (_searching || n.depth != 0 || n.metrics.axis != Axis.vertical) return false;
+              // 舞台快滑完时，换成窄的顶栏
+              final away = n.metrics.pixels > Stage.heightOf(context) - top - 130;
+              if (away != _away) setState(() => _away = away);
+              return false;
+            },
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                body,
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  top: 0,
+                  child: AnimatedSwitcher(duration: motion(context, 180), child: bar),
+                ),
+                if (_lightsOff)
+                  if (_stage.currentState?.monsterRect case final rect?)
+                    LightsOff(monster: rect, onDone: () => setState(() => _lightsOff = false)),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
+/// “书架”、导入和设置。[big] 是舞台上的大标题，否则是滑下去以后的窄顶栏。
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.shade, required this.top, required this.empty, required this.onImport, required this.onSettings});
-  final bool shade;
+  const _TopBar({required this.big, required this.top, required this.onImport, required this.onSettings})
+    : super(key: const ValueKey('top'));
+  final bool big;
   final double top;
-  final bool empty;
   final VoidCallback onImport, onSettings;
 
   @override
   Widget build(BuildContext context) {
-    final color = empty ? AppColors.text : AppColors.onAccent;
-    final label = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        AppIcon(AppIcons.importFile, size: 20, color: color),
-        const SizedBox(width: AppSpace.xs),
-        Text('导入', style: AppText.smallMedium.copyWith(color: color)),
-      ],
-    );
-    const padding = EdgeInsets.only(left: AppSpace.l, right: AppSpace.xl);
+    final colors = context.colors;
+    final color = big ? const Color(0xFF5B2FB0) : colors.onPrimary;
     final bar = Padding(
-        padding: EdgeInsets.fromLTRB(AppSpace.page, top + AppSpace.s, AppSpace.l, AppSpace.xxl),
-        child: Row(
-          children: [
-            // 标题本身够大，不跟着系统字体放大（05-12）
-            const Expanded(
-              child: Text('书架', style: AppText.largeTitle, textScaler: TextScaler.noScaling),
-            ),
-            const SizedBox(width: AppSpace.m),
-            Semantics(
-              button: true,
-              label: '导入',
-              excludeSemantics: true,
-              onTap: onImport,
-              child: GestureDetector(
-                onTap: onImport,
-                child: empty
-                    ? AppGlass(
-                        tone: GlassTone.regular,
-                        height: AppSpace.touch,
-                        radius: 24,
-                        padding: padding,
-                        child: label,
-                      )
-                    : Container(
-                        constraints: const BoxConstraints(minHeight: AppSpace.touch),
-                        padding: padding,
-                        decoration: ShapeDecoration(
-                          color: AppColors.accent.withValues(alpha: .92),
-                          shape: const StadiumBorder(),
-                          shadows: const [BoxShadow(color: Color(0x2E000000), offset: Offset(0, 6), blurRadius: 16)],
-                        ),
-                        child: label,
-                      ),
+      padding: EdgeInsets.fromLTRB(22, top + AppSpace.s, 18, AppSpace.m),
+      child: Row(
+        children: [
+          Expanded(
+            child: Semantics(
+              header: true,
+              // 标题本身够大，不跟着系统字体放大（05-12）
+              child: Text(
+                '书架',
+                style: big ? AppText.pageTitle.copyWith(color: Colors.white) : AppText.heading,
+                textScaler: TextScaler.noScaling,
               ),
             ),
-            const SizedBox(width: AppSpace.m),
-            AppGlassIconButton(
-              icon: const AppIcon(AppIcons.settings),
-              label: '设置',
-              tone: GlassTone.regular,
-              onTap: onSettings,
+          ),
+          const SizedBox(width: AppSpace.m),
+          Semantics(
+            button: true,
+            label: '导入',
+            excludeSemantics: true,
+            onTap: onImport,
+            child: GestureDetector(
+              onTap: onImport,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: AppSpace.touch),
+                padding: const EdgeInsets.only(left: 14, right: AppSpace.xl),
+                decoration: ShapeDecoration(
+                  shape: const StadiumBorder(),
+                  color: big ? Colors.white : null,
+                  gradient: big ? null : colors.primaryGradient,
+                  shadows: big
+                      ? const [BoxShadow(color: Color(0x33140533), offset: Offset(0, 6), blurRadius: 16)]
+                      : primaryShadow,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AppIcon(AppIcons.importFile, size: 22, color: color),
+                    const SizedBox(width: 7),
+                    MediaQuery.withClampedTextScaling(
+                      maxScaleFactor: 1.3,
+                      child: Text('导入', style: AppText.button.copyWith(color: color)),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ],
-        ),
-      );
-    return shade ? TopShade(child: bar) : bar;
+          ),
+          const SizedBox(width: 10),
+          RoundButton(
+            AppIcons.settings,
+            label: '设置',
+            color: big ? const Color(0x38FFFFFF) : null,
+            iconColor: big ? Colors.white : null,
+            onTap: onSettings,
+          ),
+        ],
+      ),
+    );
+    return big ? bar : TopShade(dense: true, child: bar);
   }
 }
 
-class _SortButton extends StatelessWidget {
-  const _SortButton({required this.onTap});
-  final VoidCallback onTap;
+/// 筛选在左，搜索和排序在右。
+class _Tools extends StatelessWidget {
+  const _Tools({required this.filter, required this.onSearch, required this.onSort});
+  final Widget? filter;
+  final VoidCallback? onSearch, onSort;
 
   @override
-  Widget build(BuildContext context) => IconButton(
-    onPressed: onTap,
-    tooltip: '排序',
-    padding: EdgeInsets.zero,
-    constraints: const BoxConstraints.tightFor(width: AppSpace.touch, height: AppSpace.touch),
-    style: IconButton.styleFrom(backgroundColor: AppColors.surface, shape: const CircleBorder()),
-    icon: const AppIcon(AppIcons.sort, color: AppColors.text),
-  );
-}
-
-class _EmptyShelf extends StatelessWidget {
-  const _EmptyShelf({required this.onImport});
-  final VoidCallback onImport;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(AppSpace.page, 0, 18, AppSpace.m),
+    child: Row(
       children: [
-        const AppIcon(AppIcons.book, size: 48, color: AppColors.textSecondary),
-        const SizedBox(height: AppSpace.s),
-        const Text('书架是空的', style: AppText.title),
-        const SizedBox(height: AppSpace.s),
-        Text('ZIP、RAR、7Z、TXT、EPUB', style: AppText.small.copyWith(color: AppColors.textSecondary)),
-        const SizedBox(height: AppSpace.xxl),
-        PillButton('导入', width: 200, onTap: onImport),
+        Expanded(
+          child: filter == null
+              ? const SizedBox.shrink()
+              : FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: filter!),
+                ),
+        ),
+        if (onSearch != null) RoundButton(AppIcons.search, label: '搜索', color: Colors.transparent, onTap: onSearch!),
+        if (onSort != null) RoundButton(AppIcons.sort, label: '排序', color: Colors.transparent, onTap: onSort!),
       ],
     ),
   );
 }
 
+/// 12-13 搜索时的顶栏。
+class _SearchBar extends StatelessWidget {
+  const _SearchBar({required this.top, required this.query, required this.focus, required this.onCancel})
+    : super(key: const ValueKey('search'));
+  final double top;
+  final TextEditingController query;
+  final FocusNode focus;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) => TopShade(
+    dense: true,
+    child: Padding(
+      padding: EdgeInsets.fromLTRB(AppSpace.page, top + AppSpace.m, AppSpace.s, AppSpace.xl),
+      child: Row(
+        children: [
+          Expanded(
+            child: SearchField(controller: query, focus: focus, hint: '搜索书名'),
+          ),
+          TextButton(
+            style: linkStyle(context).copyWith(textStyle: const WidgetStatePropertyAll(AppText.bodyMedium)),
+            onPressed: onCancel,
+            child: const Text('取消'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// 12-14 没有找到。怪兽扒在键盘上沿张望。
+class _NotFound extends StatelessWidget {
+  const _NotFound(this.word);
+  final String word;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final top = MediaQuery.paddingOf(context).top + 106;
+      return Stack(
+        children: [
+          Positioned(
+            left: AppSpace.xxl,
+            right: AppSpace.xxl,
+            top: top,
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.15,
+              child: Semantics(
+                liveRegion: true,
+                child: Text(
+                  '没有找到“$word”',
+                  style: box.maxHeight < 420 ? AppText.heading : AppText.pageTitle,
+                  maxLines: box.maxHeight < 420 ? 1 : 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+          ),
+          if (box.maxHeight > top + 300)
+            const Positioned(
+              left: 0,
+              right: 0,
+              bottom: -250 * (Monster.ratio - Monster.grip),
+              child: Center(child: PeekingMonster(width: 250, look: Offset(.5, -.5))),
+            ),
+        ],
+      );
+    },
+  );
+}
+
+/// 12-05 空书架。整本白书就是导入按钮。
+class _EmptyShelf extends StatelessWidget {
+  const _EmptyShelf({required this.onImport, required this.onSettings});
+  final VoidCallback onImport, onSettings;
+
+  static const _ink = Color(0xFF5B2FB0);
+
+  @override
+  Widget build(BuildContext context) {
+    final safe = MediaQuery.paddingOf(context);
+    return DecoratedBox(
+      decoration: const BoxDecoration(
+        gradient: RadialGradient(
+          center: Alignment(0, .1),
+          radius: 1.1,
+          colors: [Color(0xFFA97CF5), Color(0xFF6E3BC2), Color(0xFF4C2394)],
+          stops: [0, .6, 1],
+        ),
+      ),
+      child: Stack(
+        children: [
+          Positioned.fill(
+            top: safe.top,
+            bottom: safe.bottom,
+            // 按 800 高的画面排，矮的手机整体缩小
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: SizedBox(
+                width: 390,
+                height: 766,
+                child: Stack(
+                  children: [
+                    const Positioned(
+                      left: 24,
+                      top: 74,
+                      child: Text(
+                        '书架\n是空的',
+                        semanticsLabel: '书架是空的',
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(
+                          fontSize: 58,
+                          height: 68 / 58,
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 85,
+                      top: 348,
+                      width: 220,
+                      height: 293,
+                      child: Semantics(
+                        button: true,
+                        label: '导入',
+                        excludeSemantics: true,
+                        onTap: onImport,
+                        child: GestureDetector(
+                          onTap: onImport,
+                          child: const SmallBook(
+                            pages: 1.4,
+                            child: ColoredBox(
+                              color: Colors.white,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  AppIcon(AppIcons.importFile, size: 56, color: _ink),
+                                  SizedBox(height: 10),
+                                  Text(
+                                    '导入',
+                                    textScaler: TextScaler.noScaling,
+                                    style: TextStyle(
+                                      fontSize: 28,
+                                      height: 38 / 28,
+                                      fontWeight: FontWeight.w700,
+                                      color: _ink,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    const Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 348 - 284 * Monster.grip,
+                      child: Center(child: PeekingMonster(width: 284)),
+                    ),
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      top: 690,
+                      child: Text(
+                        'ZIP、RAR、7Z、TXT、EPUB',
+                        textAlign: TextAlign.center,
+                        style: AppText.smallMedium.copyWith(color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 18,
+            top: safe.top + AppSpace.s,
+            child: RoundButton(
+              AppIcons.settings,
+              label: '设置',
+              color: const Color(0x38FFFFFF),
+              iconColor: Colors.white,
+              onTap: onSettings,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Grid extends ConsumerWidget {
   const _Grid({
     required this.top,
-    required this.stage,
     required this.flying,
-    required this.tools,
-    required this.filter,
-    required this.word,
-    required this.tasks,
     required this.books,
     required this.onOpen,
     required this.onLongPress,
+    this.scroll,
+    this.stage,
+    this.tools,
   });
+  final ScrollController? scroll;
+
+  /// 没有舞台时，给上面的顶栏留多高。
   final double top;
 
   /// 上半屏的大书；空表示不显示。
@@ -532,159 +812,67 @@ class _Grid extends ConsumerWidget {
   /// 正在飞出去看的那本，原位置先空着。
   final int? flying;
 
-  /// 搜索和排序，跟封面一起滚走；空表示不显示。
+  /// 筛选、搜索和排序，跟封面一起滚走；空表示不显示。
   final Widget? tools;
-
-  /// 全部、漫画、小说；空表示不显示。
-  final Widget? filter;
-
-  /// 正在搜索的内容。
-  final String word;
-  final List<ImportTask> tasks;
   final List<Book> books;
-  final void Function(Book, [Rect?]) onOpen;
-  final ValueChanged<Book> onLongPress;
+  final void Function(Book, [Rect?]) onOpen, onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final scaler = MediaQuery.textScalerOf(context);
     final columns = scaler.scale(10) > 13 ? 2 : 3; // 大字体时每行 2 本
-    final gap = columns == 2 ? AppSpace.l : 13.0;
+    const gap = AppSpace.l;
     final width = (MediaQuery.sizeOf(context).width - AppSpace.page * 2 - gap * (columns - 1)) / columns;
     final library = ref.watch(libraryProvider);
-    final grid = SliverGrid.builder(
-      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: columns,
-        crossAxisSpacing: gap,
-        mainAxisSpacing: AppSpace.xl,
-        mainAxisExtent: (width * 4 / 3 + 11 + scaler.scale(14) * 20 / 14 + scaler.scale(12) * 18 / 12).ceilToDouble(),
-      ),
-      itemCount: tasks.length + books.length,
-      itemBuilder: (context, i) {
-        if (i < tasks.length) return _TaskCard(tasks[i], key: ValueKey('t${tasks[i].id}'));
-        final b = books[i - tasks.length];
-        return _BookCard(
-          b,
-          missing: library.isMissing(b),
-          cover: library.coverOf(b),
-          hidden: b.id == flying,
-          onTap: (from) => onOpen(b, from),
-          onLongPress: () => onLongPress(b),
-          key: ValueKey(b.id),
-        );
-      },
-    );
     return CustomScrollView(
+      controller: scroll,
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
         SliverToBoxAdapter(
           child: stage == null
-              ? SizedBox(height: top + 76)
-              : Padding(padding: const EdgeInsets.only(bottom: AppSpace.l), child: stage),
-        ),
-        if (tools != null)
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(AppSpace.page, 0, AppSpace.page, filter == null ? AppSpace.xl : AppSpace.s),
-            sliver: SliverToBoxAdapter(child: tools),
-          ),
-        if (filter != null)
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(AppSpace.page, 0, AppSpace.page, AppSpace.m),
-            sliver: SliverToBoxAdapter(
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: MediaQuery.withClampedTextScaling(maxScaleFactor: 1.5, child: filter!),
-              ),
-            ),
-          ),
-        if (word.isNotEmpty && books.isEmpty)
-          SliverFillRemaining(
-            hasScrollBody: false,
-            child: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpace.page),
-                child: Semantics(
-                  liveRegion: true,
-                  child: Text('没有找到“$word”', style: AppText.body, maxLines: 1, overflow: TextOverflow.ellipsis),
+              ? SizedBox(height: top)
+              : Padding(
+                  padding: EdgeInsets.only(bottom: tools == null ? AppSpace.xl : 10),
+                  child: stage,
                 ),
-              ),
-            ),
-          )
-        else
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-              AppSpace.page,
-              0,
-              AppSpace.page,
-              MediaQuery.paddingOf(context).bottom + AppSpace.xxl,
-            ),
-            sliver: grid,
+        ),
+        if (tools != null) SliverToBoxAdapter(child: tools),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpace.page,
+            0,
+            AppSpace.page,
+            MediaQuery.paddingOf(context).bottom + AppSpace.xxl,
           ),
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: gap,
+              mainAxisSpacing: 21,
+              mainAxisExtent: (width * 4 / 3 + 14 + scaler.scale(14) * 20 / 14 + scaler.scale(12) * 18 / 12)
+                  .ceilToDouble(),
+            ),
+            itemCount: books.length,
+            itemBuilder: (context, i) {
+              final b = books[i];
+              return _BookCard(
+                b,
+                missing: library.isMissing(b),
+                cover: library.coverOf(b),
+                hidden: b.id == flying,
+                onTap: (from) => onOpen(b, from),
+                onLongPress: (from) => onLongPress(b, from),
+                key: ValueKey(b.id),
+              );
+            },
+          ),
+        ),
       ],
     );
   }
 }
 
-/// 封面、细进度条、书名、状态的共同排法。
-class _Card extends StatelessWidget {
-  const _Card({required this.cover, required this.title, required this.status, this.progress, this.strong = false});
-  final Widget cover;
-  final String title, status;
-  final double? progress;
-  final bool strong;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      AspectRatio(
-        aspectRatio: 3 / 4,
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(color: AppColors.surface, borderRadius: BorderRadius.circular(AppRadius.cover)),
-          foregroundDecoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(AppRadius.cover),
-            border: Border.all(color: AppColors.coverBorder),
-          ),
-          child: cover,
-        ),
-      ),
-      const SizedBox(height: AppSpace.xs),
-      SizedBox(height: 3, child: progress == null ? null : _Bar(progress!, track: AppColors.progressTrack)),
-      const SizedBox(height: AppSpace.xs),
-      Text(title, style: AppText.smallMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
-      Text(
-        status,
-        style: AppText.caption.copyWith(
-          color: strong ? AppColors.text : AppColors.textSecondary,
-          fontWeight: strong ? FontWeight.w500 : null,
-        ),
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
-    ],
-  );
-}
-
-class _Bar extends StatelessWidget {
-  const _Bar(this.value, {required this.track});
-  final double value;
-  final Color track;
-
-  @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(2),
-    child: ColoredBox(
-      color: track,
-      child: FractionallySizedBox(
-        alignment: Alignment.centerLeft,
-        widthFactor: value.clamp(0, 1),
-        child: const ColoredBox(color: AppColors.accent),
-      ),
-    ),
-  );
-}
-
+/// 封面、书名、看到哪里。
 class _BookCard extends StatelessWidget {
   const _BookCard(
     this.book, {
@@ -698,135 +886,67 @@ class _BookCard extends StatelessWidget {
   final bool hidden;
 
   /// 带上封面在屏幕上的位置。
-  final ValueChanged<Rect> onTap;
+  final ValueChanged<Rect> onTap, onLongPress;
   final Book book;
   final bool missing;
   final String cover;
-  final VoidCallback onLongPress;
-
-  String get _status {
-    if (missing) return '文件缺失';
-    return progressText(book);
-  }
 
   @override
   Widget build(BuildContext context) {
+    final colors = context.colors;
     final image = BookCover(book, file: cover);
-    void tap() {
+    final status = missing ? '文件缺失' : progressText(book);
+    Rect place() {
       final box = context.findRenderObject()! as RenderBox;
-      onTap(box.localToGlobal(Offset.zero) & Size(box.size.width, box.size.width * 4 / 3));
+      return box.localToGlobal(Offset.zero) & Size(box.size.width, box.size.width * 4 / 3);
     }
 
+    void tap() => onTap(place());
+    void hold() => onLongPress(place());
     return Semantics(
       button: true,
-      label: '${book.title}，$_status',
+      label: '${book.title}，$status',
       excludeSemantics: true,
       onTap: tap,
-      onLongPress: onLongPress,
+      onLongPress: hold,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: tap,
-        onLongPress: onLongPress,
-        child: _Card(
-          title: book.title,
-          status: _status,
-          strong: missing,
-          progress: book.started && !book.finished && !missing ? book.readPages / book.pageCount : null,
-          cover: Stack(
-            fit: StackFit.expand,
-            children: [
-              Visibility.maintain(
+        onLongPress: hold,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            AspectRatio(
+              aspectRatio: 3 / 4,
+              child: Visibility.maintain(
                 visible: !hidden,
-                child: missing ? Opacity(opacity: .4, child: image) : image,
-              ),
-              if (missing)
-                Center(
-                  child: Container(
-                    width: 48,
-                    height: 48,
-                    alignment: Alignment.center,
-                    decoration: const ShapeDecoration(color: AppColors.background, shape: CircleBorder()),
-                    child: const AppIcon(AppIcons.missing, size: 24, color: AppColors.text),
+                child: RepaintBoundary(
+                  child: SmallBook(
+                    child: !missing
+                        ? image
+                        : Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              Opacity(opacity: .3, child: image),
+                              Center(child: AppIcon(AppIcons.missing, size: 32, color: colors.text)),
+                            ],
+                          ),
                   ),
                 ),
-            ],
-          ),
+              ),
+            ),
+            const SizedBox(height: AppSpace.m),
+            Text(book.title, style: AppText.smallMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+            const SizedBox(height: 2),
+            Text(
+              status,
+              style: AppText.caption.copyWith(color: colors.textSecondary),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ],
         ),
       ),
     );
   }
-}
-
-/// 正在导入或排队的封面，只有 × 能点（DD-020）。
-class _TaskCard extends ConsumerWidget {
-  const _TaskCard(this.task, {super.key});
-  final ImportTask task;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final p = task.progress;
-    return _Card(
-      title: task.title,
-      status: p == null ? '等待导入' : (task.converting ? '正在转换' : '正在导入'),
-      cover: Stack(
-        children: [
-          Positioned(
-            left: AppSpace.m,
-            right: AppSpace.m,
-            bottom: 22,
-            child: Text(
-              p == null ? '排队中' : '${(p * 100).floor()}%',
-              style: p == null ? AppText.bodyMedium : AppText.title,
-              maxLines: 1,
-            ),
-          ),
-          Positioned(
-            left: AppSpace.m,
-            right: AppSpace.m,
-            bottom: AppSpace.m,
-            height: 4,
-            child: _Bar(p ?? 0, track: AppColors.disabled),
-          ),
-          Positioned(
-            right: 0,
-            top: 0,
-            child: Semantics(
-              button: true,
-              label: '取消导入《${task.title}》',
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () {
-                  ref.read(importerProvider.notifier).cancel(task.id);
-                  showToast(context, '已取消导入');
-                },
-                child: const SizedBox(
-                  width: AppSpace.touch,
-                  height: AppSpace.touch,
-                  child: Align(
-                    alignment: Alignment(.2, -.2), // 圆离右边和上边各 8
-                    child: _CancelDot(),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _CancelDot extends StatelessWidget {
-  const _CancelDot();
-  @override
-  Widget build(BuildContext context) => Container(
-    width: 28,
-    height: 28,
-    alignment: Alignment.center,
-    decoration: const ShapeDecoration(
-      color: Color(0x733A4045),
-      shape: CircleBorder(side: BorderSide(color: Color(0x42FFFFFF))),
-    ),
-    child: const AppIcon(AppIcons.close, size: 16, color: AppColors.text),
-  );
 }

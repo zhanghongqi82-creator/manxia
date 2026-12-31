@@ -1,13 +1,11 @@
-import 'dart:math';
-
 import 'package:flutter/material.dart';
 
 import 'controls.dart';
-import 'glass.dart';
 import 'icons.dart';
+import 'panel.dart';
 import 'tokens.dart';
 
-/// 从底部滑入的玻璃面板，点外面或下滑关闭。
+/// 从底部滑入的面板，点外面或下滑关闭。
 Future<T?> showSheet<T>(BuildContext context, {required String label, required WidgetBuilder builder, bool dim = true}) =>
     showModalBottomSheet<T>(
       context: context,
@@ -20,55 +18,101 @@ Future<T?> showSheet<T>(BuildContext context, {required String label, required W
       builder: builder,
     );
 
-/// 面板的外形和拖动条。不给 [height] 时按内容高，最高约占屏幕四分之三。
+/// 面板的外形。不给 [height] 时按内容高，最高约占屏幕四分之三。
 class SheetFrame extends StatelessWidget {
-  const SheetFrame({required this.child, this.height, this.bottom, this.solid = false, super.key});
+  const SheetFrame({
+    required this.child,
+    this.height,
+    this.bottom,
+    this.solid = false,
+    this.monster = false,
+    this.above,
+    this.padding,
+    super.key,
+  });
   final Widget child;
   final double? height, bottom;
+  final bool monster;
+  final Widget? above;
+  final EdgeInsets? padding;
 
-  /// 背后不加遮罩时，用几乎不透的底色，浅色正文上也看得清（Q-小说-02）。
+  /// 背后不加遮罩时稍微透一点，看得到正文跟着变（Q-小说-02）。
   final bool solid;
 
   static double maxHeight(BuildContext context) => MediaQuery.sizeOf(context).height * 620 / 844;
 
   @override
-  Widget build(BuildContext context) => Container(
+  Widget build(BuildContext context) => Panel(
     height: height,
-    constraints: height == null ? BoxConstraints(maxHeight: maxHeight(context)) : null,
-    margin: const EdgeInsets.fromLTRB(AppSpace.s, 0, AppSpace.s, AppSpace.s),
-    child: solid
-        ? Material(
-            color: AppColors.surface.withValues(alpha: .94),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.panel),
-              side: const BorderSide(color: Color(0x42FFFFFF)),
-            ),
-            child: Padding(padding: _padding(context), child: _body()),
-          )
-        : AppGlass(tone: GlassTone.regular, padding: _padding(context), child: _body()),
+    maxHeight: height == null ? maxHeight(context) : null,
+    monster: monster,
+    above: above,
+    color: solid ? context.colors.panel.withValues(alpha: .94) : null,
+    padding: padding ?? EdgeInsets.fromLTRB(AppSpace.xl, AppSpace.xl, AppSpace.xl, bottom ?? Panel.bottomOf(context)),
+    child: child,
   );
+}
 
-  EdgeInsets _padding(BuildContext context) => EdgeInsets.fromLTRB(
-    AppSpace.xl,
-    AppSpace.s,
-    AppSpace.xl,
-    bottom ?? max(AppSpace.xl, MediaQuery.viewPaddingOf(context).bottom), // 躲开系统的导航栏
-  );
+/// 面板里的一项：图标在浅色块里，选中的一项是主色。
+class OptionRow extends StatelessWidget {
+  const OptionRow(this.title, {required this.onTap, this.icon, this.danger = false, this.selected = false, this.loading = false, super.key});
+  final String title;
+  final VoidCallback onTap;
+  final AppIcons? icon;
+  final bool danger, selected, loading;
 
-  Widget _body() => Column(
-    mainAxisSize: height == null ? MainAxisSize.min : MainAxisSize.max,
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Center(
+  @override
+  Widget build(BuildContext context) {
+    final colors = context.colors;
+    final color = selected ? colors.onPrimary : (danger ? colors.danger : colors.text);
+    return Semantics(
+      container: true,
+      button: true,
+      selected: selected ? true : null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
         child: Container(
-          width: 36,
-          height: 5,
-          margin: const EdgeInsets.only(bottom: 7),
-          decoration: BoxDecoration(color: const Color(0x6BFFFFFF), borderRadius: BorderRadius.circular(3)),
+          constraints: const BoxConstraints(minHeight: 60),
+          margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          padding: const EdgeInsets.all(AppSpace.s),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(AppRadius.option),
+            gradient: selected ? colors.primaryGradient : null,
+          ),
+          child: Row(
+            children: [
+              if (icon != null)
+                IconTile(icon!, color: danger ? colors.danger : colors.accent, size: 44)
+              else
+                const SizedBox(width: AppSpace.m),
+              const SizedBox(width: 14),
+              Expanded(child: Text(title, style: AppText.button.copyWith(color: color))),
+              if (loading) const LoadingIcon(size: 20),
+              if (selected) AppIcon(AppIcons.done, size: 24, color: color),
+              const SizedBox(width: AppSpace.s),
+            ],
+          ),
         ),
       ),
-      Flexible(fit: height == null ? FlexFit.loose : FlexFit.tight, child: child),
-    ],
+    );
+  }
+}
+
+/// 浅色块里的一个图标。
+class IconTile extends StatelessWidget {
+  const IconTile(this.icon, {this.color, this.size = 48, super.key});
+  final AppIcons icon;
+  final Color? color;
+  final double size;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: size,
+    height: size,
+    alignment: Alignment.center,
+    decoration: BoxDecoration(color: context.colors.block, borderRadius: BorderRadius.circular(16)),
+    child: AppIcon(icon, size: 24, color: color ?? context.colors.accent),
   );
 }
 
@@ -79,8 +123,8 @@ class ListRow extends StatelessWidget {
     this.onTap,
     this.icon,
     this.note,
-    this.color = AppColors.text,
-    this.noteColor = AppColors.textSecondary,
+    this.color,
+    this.noteColor,
     this.loading = false,
     this.arrow = false,
     this.selected = false,
@@ -91,7 +135,7 @@ class ListRow extends StatelessWidget {
   final VoidCallback? onTap;
   final AppIcons? icon;
   final String? note;
-  final Color color, noteColor;
+  final Color? color, noteColor;
   final bool loading, arrow, selected;
 
   /// 给了就在右边显示开关。
@@ -99,20 +143,21 @@ class ListRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = BorderRadius.circular(AppRadius.row);
+    final radius = BorderRadius.circular(AppRadius.row), colors = context.colors;
+    final color = this.color ?? colors.text;
     return Semantics(
       container: true, // 读屏时一行一行念
       button: onTap != null && on == null,
       toggled: on,
       selected: selected ? true : null,
       child: Material(
-        color: selected ? AppColors.secondaryButton : Colors.transparent,
+        color: selected ? colors.block : Colors.transparent,
         borderRadius: radius,
         child: InkWell(
           onTap: onTap,
           borderRadius: radius,
           splashFactory: NoSplash.splashFactory,
-          highlightColor: AppColors.secondaryButton,
+          highlightColor: colors.block,
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: 56),
             child: Padding(
@@ -122,19 +167,19 @@ class ListRow extends StatelessWidget {
                   if (icon != null) ...[AppIcon(icon!, color: color), const SizedBox(width: AppSpace.s)],
                   // 一行放不下时左边换行，右边保持完整（07-08）
                   Expanded(
-                    child: Text(title, style: AppText.body.copyWith(color: selected ? AppColors.accent : color)),
+                    child: Text(title, style: AppText.body.copyWith(color: selected ? colors.accent : color)),
                   ),
                   const SizedBox(width: AppSpace.s),
                   if (loading)
                     const LoadingIcon(size: 20)
                   else if (note != null)
-                    Text(note!, style: AppText.small.copyWith(color: noteColor)),
+                    Text(note!, style: AppText.small.copyWith(color: noteColor ?? colors.textSecondary)),
                   if (arrow) ...[
                     const SizedBox(width: AppSpace.s),
-                    const AppIcon(AppIcons.forward, size: 20, color: AppColors.textSecondary),
+                    AppIcon(AppIcons.forward, size: 20, color: colors.textSecondary),
                   ],
                   if (on != null) _Switch(on!),
-                  if (selected) const AppIcon(AppIcons.done, size: 20, color: AppColors.accent),
+                  if (selected) AppIcon(AppIcons.done, size: 20, color: colors.accent),
                 ],
               ),
             ),
@@ -157,11 +202,11 @@ class _Switch extends StatelessWidget {
     height: 32,
     padding: const EdgeInsets.all(AppSpace.xs),
     alignment: on ? Alignment.centerRight : Alignment.centerLeft,
-    decoration: ShapeDecoration(color: on ? AppColors.accent : AppColors.disabled, shape: const StadiumBorder()),
+    decoration: ShapeDecoration(color: on ? context.colors.accent : context.colors.track, shape: const StadiumBorder()),
     child: Container(
       width: 24,
       height: 24,
-      decoration: ShapeDecoration(color: on ? AppColors.onAccent : AppColors.text, shape: const CircleBorder()),
+      decoration: ShapeDecoration(color: context.colors.dark && on ? context.colors.onPrimary : Colors.white, shape: const CircleBorder()),
     ),
   );
 }

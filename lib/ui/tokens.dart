@@ -1,27 +1,114 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
-/// 数值来自 Figma「漫画组件库」，说明见 07-设计系统。
+/// 界面颜色，浅色和深色各一套，数值来自 Figma「漫匣 V2.0 颜色」。用 `context.colors` 取当前这一套。
+class Palette extends ThemeExtension<Palette> {
+  const Palette({
+    required this.dark,
+    required this.page,
+    required this.card,
+    required this.panel,
+    required this.block,
+    required this.track,
+    required this.text,
+    required this.textSecondary,
+    required this.accent,
+    required this.danger,
+    required this.primary,
+    required this.onPrimary,
+  });
+  final bool dark;
+
+  /// 页面、卡片、弹窗、浅色块、更深一档的块。
+  final Color page, card, panel, block, track;
+  final Color text, textSecondary, accent, danger;
+
+  /// 主按钮从上到下的两个颜色，和上面的字。
+  final (Color, Color) primary;
+  final Color onPrimary;
+
+  static const light = Palette(
+    dark: false,
+    page: Color(0xFFF7F5FB),
+    card: Color(0xFFFFFFFF),
+    panel: Color(0xFFF7F5FB),
+    block: Color(0xFFEAE3F7),
+    track: Color(0xFFDDD2F2),
+    text: Color(0xFF221A33),
+    textSecondary: Color(0xFF6B6180),
+    accent: Color(0xFF6E3BC2),
+    danger: Color(0xFFC4284B),
+    primary: (Color(0xFF8655D8), Color(0xFF6E3BC2)),
+    onPrimary: Color(0xFFFFFFFF),
+  );
+
+  static const night = Palette(
+    dark: true,
+    page: AppColors.background,
+    card: AppColors.surface,
+    // 遮罩压暗以后，和页面同色的弹窗看不出边，用亮一档的
+    panel: AppColors.surface,
+    block: Color(0xFF251D3A),
+    track: Color(0xFF352B50),
+    text: AppColors.text,
+    textSecondary: AppColors.textSecondary,
+    accent: AppColors.accent,
+    danger: AppColors.danger,
+    primary: (Color(0xFFC9B1FF), Color(0xFFA07CF3)),
+    onPrimary: AppColors.onAccent,
+  );
+
+  /// 弹窗里面用的：深色时色块要再亮一档，才和弹窗分得开。
+  Palette get inPanel => dark ? _nightPanel : this;
+  static const _nightPanel = Palette(
+    dark: true,
+    page: AppColors.background,
+    card: AppColors.surface,
+    panel: AppColors.surface,
+    block: Color(0xFF352B50),
+    track: Color(0xFF4A3F68),
+    text: AppColors.text,
+    textSecondary: AppColors.textSecondary,
+    accent: AppColors.accent,
+    danger: AppColors.danger,
+    primary: (Color(0xFFC9B1FF), Color(0xFFA07CF3)),
+    onPrimary: AppColors.onAccent,
+  );
+
+  Gradient get primaryGradient =>
+      LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [primary.$1, primary.$2]);
+
+  Color get disabled => textSecondary.withValues(alpha: .6);
+
+  @override
+  Palette copyWith() => this;
+
+  /// 切换浅色深色时不逐帧混色，免得每个控件跟着重画。
+  @override
+  Palette lerp(Palette? other, double t) => t < .5 ? this : (other ?? this);
+}
+
+extension PaletteOf on BuildContext {
+  Palette get colors => Theme.of(this).extension<Palette>() ?? Palette.night;
+}
+
+/// 阅读页用的颜色，一直是深色。会跟着浅色变的地方用 [Palette]。
 abstract final class AppColors {
   static const background = Color(0xFF0D091A);
-  static const surface = Color(0xFF1B1430);
-  static const selected = Color(0xFF2A2143);
+  static const surface = Color(0xFF1D1630);
   static const pressed = Color(0xFF3A2F5A);
   static const text = Color(0xFFF4F0FC);
   static const textSecondary = Color(0xFFA79FBD);
-  static const disabled = Color(0xFF6B7278);
   static const accent = Color(0xFFB596FA);
-  static const accentPressed = Color(0xFFA07CF3);
   static const onAccent = Color(0xFF1C1033);
-  static const danger = Color(0xFFFF8F85);
-  static const dangerOnGlass = Color(0xFFFFB3AB);
-  static const onDanger = Color(0xFF2B0B08);
-  static const scrim = Color(0x8C000000);
+  static const danger = Color(0xFFFF9DB0);
 
-  /// 弹窗玻璃上的说明文字
+  /// 弹窗背后。
+  static const scrim = Color(0xA80B0418);
+
+  /// 面板上的说明文字
   static const textOnGlass = Color(0xFFCDC2E6);
   static const secondaryButton = Color(0x24FFFFFF);
-  static const coverBorder = Color(0x24FFFFFF);
-  static const progressTrack = Color(0xFF2A2143);
 }
 
 abstract final class AppSpace {
@@ -35,11 +122,16 @@ abstract final class AppSpace {
 }
 
 abstract final class AppRadius {
-  static const double cover = 10, input = 12, row = 16, panel = 36;
+  static const double cover = 12, input = 26, row = 16, option = 22, panel = 36;
 }
 
 abstract final class AppText {
-  static const largeTitle = TextStyle(fontSize: 28, height: 40 / 28, fontWeight: FontWeight.w500);
+  /// 舞台上的“书架”
+  static const pageTitle = TextStyle(fontSize: 44, height: 56 / 44, fontWeight: FontWeight.w700);
+
+  /// 弹窗和收起后的顶栏
+  static const heading = TextStyle(fontSize: 28, height: 38 / 28, fontWeight: FontWeight.w700);
+  static const button = TextStyle(fontSize: 17, height: 24 / 17, fontWeight: FontWeight.w700);
   static const title = TextStyle(fontSize: 18, height: 26 / 18, fontWeight: FontWeight.w500);
   static const body = TextStyle(fontSize: 16, height: 24 / 16);
   static const bodyMedium = TextStyle(fontSize: 16, height: 24 / 16, fontWeight: FontWeight.w500);
@@ -48,16 +140,53 @@ abstract final class AppText {
   static const caption = TextStyle(fontSize: 12, height: 18 / 12);
 }
 
-ThemeData appTheme() => ThemeData(
-      brightness: Brightness.dark,
-      scaffoldBackgroundColor: AppColors.background,
-      colorScheme: const ColorScheme.dark(
-        primary: AppColors.accent,
-        onPrimary: AppColors.onAccent,
-        surface: AppColors.background,
-        onSurface: AppColors.text,
-        error: AppColors.danger,
-      ),
-      textTheme: const TextTheme(bodyLarge: AppText.body, bodyMedium: AppText.small, bodySmall: AppText.caption)
-          .apply(bodyColor: AppColors.text, displayColor: AppColors.text),
-    );
+ThemeData _theme(Palette p) => ThemeData(
+  brightness: p.dark ? Brightness.dark : Brightness.light,
+  scaffoldBackgroundColor: p.page,
+  colorScheme: (p.dark ? const ColorScheme.dark() : const ColorScheme.light()).copyWith(
+    primary: p.accent,
+    onPrimary: p.onPrimary,
+    surface: p.page,
+    onSurface: p.text,
+    error: p.danger,
+  ),
+  textTheme: const TextTheme(
+    bodyLarge: AppText.body,
+    bodyMedium: AppText.small,
+    bodySmall: AppText.caption,
+  ).apply(bodyColor: p.text, displayColor: p.text),
+  iconTheme: IconThemeData(color: p.text, size: 24),
+  extensions: [p],
+);
+
+final _light = _theme(Palette.light), _dark = _theme(Palette.night);
+
+ThemeData appTheme([Brightness brightness = Brightness.dark]) => brightness == Brightness.dark ? _dark : _light;
+
+/// 状态栏和导航栏上的图标用浅色还是深色。
+SystemUiOverlayStyle systemBars({required bool lightIcons, bool? lightNavigation}) {
+  Brightness of(bool light) => light ? Brightness.light : Brightness.dark;
+  return SystemUiOverlayStyle(
+    statusBarColor: Colors.transparent,
+    statusBarIconBrightness: of(lightIcons),
+    statusBarBrightness: of(!lightIcons),
+    systemNavigationBarColor: Colors.transparent,
+    systemNavigationBarIconBrightness: of(lightNavigation ?? lightIcons),
+    systemNavigationBarContrastEnforced: false,
+  );
+}
+
+/// 里面一直用深色，不跟着系统：阅读、选封面和裁剪。
+class DarkScope extends StatelessWidget {
+  const DarkScope({required this.child, super.key});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(platformBrightness: Brightness.dark),
+    child: Theme(
+      data: _dark,
+      child: AnnotatedRegion(value: systemBars(lightIcons: true), child: child),
+    ),
+  );
+}

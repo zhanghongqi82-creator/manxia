@@ -14,7 +14,6 @@ import '../data/db.dart';
 import '../data/importer.dart';
 import '../data/library.dart';
 import '../ui/controls.dart';
-import '../ui/glass.dart';
 import '../ui/icons.dart';
 import '../ui/tokens.dart';
 import 'reader/chapter_panel.dart';
@@ -30,7 +29,7 @@ class PickCoverPage extends ConsumerStatefulWidget {
   const PickCoverPage(this.book, {super.key});
   final Book book;
 
-  static Route<CoverResult> route(Book book) => CupertinoPageRoute(builder: (_) => PickCoverPage(book));
+  static Route<CoverResult> route(Book book) => CupertinoPageRoute(builder: (_) => DarkScope(child: PickCoverPage(book)));
 
   @override
   ConsumerState<PickCoverPage> createState() => _PickCoverPageState();
@@ -131,10 +130,10 @@ class _PickCoverPageState extends ConsumerState<PickCoverPage> {
               title: worker != null && many ? worker.index.chapters[_chapter].title : _book.title,
               trailing: !many || worker == null
                   ? null
-                  : AppGlassIconButton(
-                      icon: const AppIcon(AppIcons.chapters),
+                  : RoundButton(
+                      AppIcons.chapters,
                       label: '目录',
-                      tone: GlassTone.regular,
+                      color: Colors.transparent,
                       onTap: _chooseChapter,
                     ),
             ),
@@ -190,59 +189,92 @@ class _Queue {
 
 typedef _Load = Future<ui.Image?> Function(int page, int width, int height, bool Function() wanted);
 
-class _Pages extends StatefulWidget {
+class _Pages extends StatelessWidget {
   const _Pages({required this.count, required this.current, required this.load, required this.onTap, super.key});
   final int count;
+
+  /// 正在看的那一页，放大在最上面；下面仍按顺序列出全部。
   final int? current;
   final _Load load;
   final ValueChanged<int> onTap;
-  @override
-  State<_Pages> createState() => _PagesState();
-}
-
-class _PagesState extends State<_Pages> {
-  ScrollController? _scroll;
-
-  @override
-  void dispose() {
-    _scroll?.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     final scaler = MediaQuery.textScalerOf(context);
     final columns = scaler.scale(10) > 13 ? 2 : 3; // 和书架一样，大字体时每行 2 张
-    final gap = columns == 2 ? AppSpace.l : 13.0;
+    const gap = AppSpace.l;
     final width = (MediaQuery.sizeOf(context).width - AppSpace.page * 2 - gap * (columns - 1)) / columns;
-    final extent = (width * 4 / 3 + AppSpace.xs + scaler.scale(12) * 18 / 12).ceilToDouble();
-    final top = MediaQuery.paddingOf(context).top + 76, bottom = MediaQuery.paddingOf(context).bottom + AppSpace.xxl;
-    return LayoutBuilder(
-      builder: (context, box) {
-        final rows = (widget.count / columns).ceil();
-        final whole = top + rows * extent + (rows - 1) * AppSpace.xl + bottom;
-        // 正在看的那一页所在的行，停在最上面
-        final at = (widget.current ?? 0) ~/ columns * (extent + AppSpace.xl);
-        return GridView.builder(
-          controller: _scroll ??= ScrollController(initialScrollOffset: min(at, max(0, whole - box.maxHeight))),
-          padding: EdgeInsets.fromLTRB(AppSpace.page, top, AppSpace.page, bottom),
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: columns,
-            crossAxisSpacing: gap,
-            mainAxisSpacing: AppSpace.xl,
-            mainAxisExtent: extent,
+    final extent = (width * _PageCell.ratio + 6 + scaler.scale(12) * 18 / 12).ceilToDouble();
+    final current = this.current;
+    return CustomScrollView(
+      slivers: [
+        SliverToBoxAdapter(child: SizedBox(height: MediaQuery.paddingOf(context).top + 76)),
+        if (current != null && current < count)
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(AppSpace.page, 0, AppSpace.page, AppSpace.xxl),
+            sliver: SliverToBoxAdapter(
+              child: Row(
+                children: [
+                  SizedBox(
+                    width: 170,
+                    child: _PageCell(
+                      page: current,
+                      current: true,
+                      width: 170,
+                      load: load,
+                      onTap: () => onTap(current),
+                      key: const ValueKey('now'),
+                    ),
+                  ),
+                  const SizedBox(width: AppSpace.xl),
+                  Expanded(
+                    child: ExcludeSemantics(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              '${current + 1}',
+                              textScaler: TextScaler.noScaling,
+                              style: const TextStyle(fontSize: 112, height: 120 / 112, fontWeight: FontWeight.w700),
+                            ),
+                          ),
+                          Padding(
+                            padding: const EdgeInsets.only(left: AppSpace.xs),
+                            child: Text(
+                              '正在看',
+                              style: AppText.smallMedium.copyWith(color: context.colors.textSecondary),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          itemCount: widget.count,
-          itemBuilder: (_, i) => _PageCell(
-            page: i,
-            current: i == widget.current,
-            width: width,
-            load: widget.load,
-            onTap: () => widget.onTap(i),
-            key: ValueKey(i),
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(
+            AppSpace.page,
+            0,
+            AppSpace.page,
+            MediaQuery.paddingOf(context).bottom + AppSpace.xxl,
           ),
-        );
-      },
+          sliver: SliverGrid.builder(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: columns,
+              crossAxisSpacing: gap,
+              mainAxisSpacing: AppSpace.m,
+              mainAxisExtent: extent,
+            ),
+            itemCount: count,
+            itemBuilder: (_, i) =>
+                _PageCell(page: i, width: width, load: load, onTap: () => onTap(i), key: ValueKey(i)),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -250,13 +282,16 @@ class _PagesState extends State<_Pages> {
 class _PageCell extends StatefulWidget {
   const _PageCell({
     required this.page,
-    required this.current,
     required this.width,
+    this.current = false,
     required this.load,
     required this.onTap,
     super.key,
   });
+  static const ratio = 154 / 106;
   final int page;
+
+  /// 最上面放大的那一张，不写页码。
   final bool current;
   final double width;
   final _Load load;
@@ -279,7 +314,7 @@ class _PageCellState extends State<_PageCell> {
 
   Future<void> _load(int width) async {
     try {
-      final image = await widget.load(widget.page, width, width * 4 ~/ 3, () => mounted);
+      final image = await widget.load(widget.page, width, (width * _PageCell.ratio).round(), () => mounted);
       if (!mounted) return image?.dispose();
       setState(() => _image = image);
     } on Object {
@@ -307,37 +342,35 @@ class _PageCellState extends State<_PageCell> {
         behavior: HitTestBehavior.opaque,
         onTap: _broken ? null : widget.onTap,
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             AspectRatio(
-              aspectRatio: 3 / 4,
+              aspectRatio: 1 / _PageCell.ratio,
               child: Container(
                 clipBehavior: Clip.antiAlias,
+                // 没加载好时就是一块底色
                 decoration: BoxDecoration(
-                  color: AppColors.surface,
-                  borderRadius: BorderRadius.circular(AppRadius.cover),
-                ),
-                foregroundDecoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(AppRadius.cover),
-                  border: widget.current
-                      ? Border.all(color: AppColors.accent, width: 2)
-                      : Border.all(color: AppColors.coverBorder),
+                  color: context.colors.block,
+                  borderRadius: BorderRadius.circular(widget.current ? 16 : AppRadius.cover),
                 ),
                 child: switch (_image) {
                   final image? => RawImage(image: image, fit: BoxFit.cover),
-                  null when _broken => const Center(
-                    child: AppIcon(AppIcons.brokenImage, size: 24, color: AppColors.disabled),
+                  null when _broken => Center(
+                    child: AppIcon(AppIcons.brokenImage, size: 24, color: context.colors.textSecondary),
                   ),
-                  null => const Delayed(child: Center(child: LoadingIcon(size: 24))),
+                  null => null,
                 },
               ),
             ),
-            const SizedBox(height: AppSpace.xs),
-            Text(
-              label,
-              style: AppText.caption.copyWith(color: widget.current ? AppColors.accent : AppColors.textSecondary),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
+            if (!widget.current) ...[
+              const SizedBox(height: 6),
+              Text(
+                '${widget.page + 1}${_broken ? ' 打不开' : ''}',
+                style: AppText.caption.copyWith(color: context.colors.textSecondary),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
           ],
         ),
       ),
@@ -353,7 +386,7 @@ class CropPage extends StatefulWidget {
 
   /// 保存好了返回真。
   static Route<bool> route(CropImage image, Future<void> Function(Uint8List) save) =>
-      CupertinoPageRoute(builder: (_) => CropPage(image, save));
+      CupertinoPageRoute(builder: (_) => DarkScope(child: CropPage(image, save)));
 
   @override
   State<CropPage> createState() => CropPageState();
@@ -422,7 +455,7 @@ class CropPageState extends State<CropPage> {
     } on Object {
       if (!mounted) return;
       setState(() => _saving = false);
-      showToast(context, '没有保存，请重试', bottom: 112);
+      showToast(context, '没有保存，请重试', bottom: 124);
     }
   }
 
@@ -439,8 +472,8 @@ class CropPageState extends State<CropPage> {
         body: LayoutBuilder(
           builder: (context, box) {
             final buttonBottom = max(AppSpace.xl, safe.bottom + 6);
-            final top = safe.top + 76, bottom = box.maxHeight - buttonBottom - AppSpace.touch - AppSpace.xxl;
-            final width = min(box.maxWidth - 80, (bottom - top) * 3 / 4), height = width * 4 / 3;
+            final top = safe.top + 76, bottom = box.maxHeight - buttonBottom - 56 - AppSpace.xxl;
+            final width = min(box.maxWidth - 90, (bottom - top) * 3 / 4), height = width * 4 / 3;
             _frame = Rect.fromLTWH((box.maxWidth - width) / 2, top + max(0, bottom - top - height) * .42, width, height);
             final part = _part;
             _image.show(part.top - _frame.top / _scale, part.top + (box.maxHeight - _frame.top) / _scale);
@@ -462,8 +495,8 @@ class CropPageState extends State<CropPage> {
                 ),
                 const Positioned(left: 0, right: 0, top: 0, child: PageTopBar(title: '裁剪封面')),
                 Positioned(
-                  left: AppSpace.page,
-                  right: AppSpace.page,
+                  left: AppSpace.xxl,
+                  right: AppSpace.xxl,
                   bottom: buttonBottom,
                   child: PillButton('完成', loading: _saving, onTap: _done),
                 ),
@@ -495,26 +528,14 @@ class _CropPainter extends CustomPainter {
     image.paint(canvas);
     canvas
       ..restore()
+      // 框外压暗，框本身不画线
       ..drawPath(
         Path()
           ..fillType = PathFillType.evenOdd
           ..addRect(Offset.zero & size)
-          ..addRect(frame),
-        Paint()..color = AppColors.scrim,
+          ..addRRect(RRect.fromRectAndRadius(frame, const Radius.circular(18))),
+        Paint()..color = const Color(0xB30B0418),
       );
-    final line = Paint()..color = AppColors.coverBorder;
-    for (final k in const [1 / 3, 2 / 3]) {
-      canvas
-        ..drawRect(Rect.fromLTWH(frame.left + frame.width * k, frame.top, 1, frame.height), line)
-        ..drawRect(Rect.fromLTWH(frame.left, frame.top + frame.height * k, frame.width, 1), line);
-    }
-    canvas.drawRect(
-      frame.deflate(1),
-      Paint()
-        ..color = AppColors.text
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
   }
 
   @override

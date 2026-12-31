@@ -1,6 +1,6 @@
-<img src="ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-Light.png" width="96" alt="漫匣图标">
+<img src="ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-Light.png" width="96" alt="啃书怪图标">
 
-# 漫匣
+# 啃书怪
 
 用手机里保存的压缩包看漫画，也能看小说。用 Flutter 开发，支持 Android 和 iOS。
 
@@ -101,7 +101,7 @@ flutter build apk --release --target-platform android-arm64
 
 ## 许可
 
-漫匣自己的代码用 [MIT 许可](LICENSE)。
+啃书怪自己的代码用 [MIT 许可](LICENSE)。
 
 `native/` 里带了第三方代码，各自按原来的许可：
 
