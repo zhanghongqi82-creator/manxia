@@ -10,17 +10,20 @@ import '../../comic/comic_file.dart';
 import '../../comic/comic_worker.dart';
 import '../../comic/page_image.dart';
 import '../../comic/page_map.dart';
+import '../../data/cover.dart';
 import '../../data/db.dart';
 import '../../data/importer.dart';
 import '../../ui/controls.dart';
 import '../../ui/glass.dart';
 import '../../ui/tokens.dart';
+import '../open_book.dart';
 import 'chapter_panel.dart';
 import 'novel_page.dart';
 import 'page_parts.dart';
 import 'reader_device.dart';
 import 'reader_menu.dart';
 import 'scroll_view.dart';
+import 'thumb_strip.dart';
 import 'zoom.dart';
 
 /// iOS 从左边缘右滑优先当作翻页，用返回按钮退出。
@@ -53,7 +56,6 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
   var _offset = 0.0; // 只有上下滚动用，见 Books.pageOffset
   var _finished = false;
   var _scroll = false;
-  int? _dragging;
   Timer? _sample;
 
   // 左右翻页
@@ -95,6 +97,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     if (_scroll && _map != null) _save();
     _sample?.cancel();
     _controller?.dispose();
+    _thumbs?.dispose();
     _dropImages();
     unawaited(_comic?.close());
     super.dispose();
@@ -143,8 +146,47 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     });
     syncKeys();
     if (widget.chapter != null) _save();
+    unawaited(_openCover());
     hideMenuSoon();
     _resample();
+  }
+
+  /// 告诉开书动画里面是哪一页，可以翻开了。
+  Future<void> _openCover() async {
+    final route = context.openBook;
+    if (route == null) return;
+    route.pageAspect = () => _scroll || _at >= _last ? null : _aspects[_at];
+    ui.Image? page;
+    try {
+      if (!_scroll) {
+        if (_at < _last) page = (await _image(_at)).clone();
+      } else {
+        final width = min(1080, decodeWidth(context)), height = width / MediaQuery.sizeOf(context).aspectRatio;
+        final (c, p) = _position;
+        page = await coverImage(await _comic!.readPage(c, p), width, height.round());
+      }
+    } on Object {
+      // 坏页由阅读页自己显示
+    }
+    route.ready(page);
+  }
+
+  // ---- 缩略图条 ----
+
+  ThumbLoader? _thumbs;
+  int? _thumbChapter;
+
+  ThumbLoader _thumbsOf(int chapter) {
+    if (_thumbs case final thumbs? when _thumbChapter == chapter) return thumbs;
+    final old = _thumbs, comic = _comic!;
+    // 这一帧里还有人在用旧的
+    if (old != null) WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+    _thumbChapter = chapter;
+    return _thumbs = ThumbLoader(
+      _map!.chapters[chapter].pages.length,
+      (p) => comic.readPage(chapter, p),
+      ratio: MediaQuery.devicePixelRatioOf(context),
+    );
   }
 
   /// 前、中、后各看一章，多数图片比手机屏幕还长就用上下滚动（DD-009）。
@@ -300,6 +342,12 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
     if (_zoom.active) setState(() => _zoom = Zoom.none);
   }
 
+  /// 缩略图条读过的那一页，页面没读好时先垫着。
+  ui.Image? _preview(int i) {
+    final (c, p) = _map![i];
+    return c == _thumbChapter ? _thumbs?.preview(p) : null;
+  }
+
   void _jump(int i) {
     // 看完后主动挑一章重看，就不再算看完
     if (_map![i].$1 != _position.$1) _finished = false;
@@ -413,6 +461,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
         map: map,
         start: _start,
         locked: _pinching,
+        preview: _preview,
         onMove: _onMove,
         onStop: () {
           _stoppedAt = DateTime.now();
@@ -432,6 +481,7 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
           aspect: _aspects[i] ?? _aspects[_at] ?? 4 / 3,
           failedAgain: _failed.contains(i),
           onReload: () => _reload(i),
+          preview: () => _preview(i),
         );
         if (i != _zoomPage || !_zoom.active) return page;
         return ClipRect(
@@ -453,7 +503,9 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
         // 上下滚动时不切换明暗，停下才判断
         interval: _scroll ? const Duration(days: 1) : const Duration(milliseconds: 600),
         // 底色要画在内容里，判断玻璃明暗时才能算进去
-        content: ColoredBox(
+        content: RepaintBoundary(
+          key: context.openBook?.content,
+          child: ColoredBox(
           key: _contentKey,
           color: AppColors.background,
           child: map == null
@@ -470,17 +522,17 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
                   onEdge: _turn,
                   child: _content(map),
                 ),
-        ),
+        )),
         controls: [
           Positioned.fill(
             child: ReaderMenu(
               visible: menu,
               title: widget.book.title,
               info: map == null ? null : _info(map),
+              thumbs: map == null ? null : _thumbsOf(_position.$1),
               onTouch: keepMenu,
-              onDrag: (p) => setState(() => _dragging = p),
+              onDrag: (_) {},
               onSeek: (p) {
-                setState(() => _dragging = null);
                 _jump(map!.indexOf(_position.$1, p));
               },
               onChapter: (c) => _jump(map!.indexOf(c, 0)),
@@ -505,8 +557,8 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
       chapter: map.chapters[c].title,
       single: map.chapters.length == 1,
       scroll: _scroll,
-      page: _dragging ?? p,
-      dragging: _dragging != null,
+      page: p,
+      dragging: false,
       pages: map.chapters[c].pages.length,
       previous: map.neighbour(c, -1),
       next: map.neighbour(c, 1),
@@ -516,8 +568,11 @@ class _ReaderPageState extends ConsumerState<ReaderPage> with ReaderDevice {
 
 /// 左右翻页时的一页：正常、加载中、打不开。
 class _ComicPage extends StatelessWidget {
-  const _ComicPage({required this.image, required this.aspect, required this.failedAgain, required this.onReload});
+  const _ComicPage({required this.image, required this.aspect, required this.failedAgain, required this.onReload, required this.preview});
   final Future<ui.Image> image;
+
+  /// 还没读好时先垫一张小图，跳页才不会黑一下。
+  final ui.Image? Function() preview;
 
   /// 占位的宽高比，还不知道时用旁边那一页的。
   final double aspect;
@@ -529,6 +584,11 @@ class _ComicPage extends StatelessWidget {
     future: image,
     builder: (_, s) {
       if (s.connectionState != ConnectionState.done) {
+        if (preview() case final small?) {
+          return SizedBox.expand(
+            child: RawImage(image: small, fit: BoxFit.contain, filterQuality: FilterQuality.medium),
+          );
+        }
         return Center(
           child: AspectRatio(aspectRatio: aspect, child: const LoadingPage()),
         );

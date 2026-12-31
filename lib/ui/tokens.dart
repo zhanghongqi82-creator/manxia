@@ -2,26 +2,26 @@ import 'package:flutter/material.dart';
 
 /// 数值来自 Figma「漫画组件库」，说明见 07-设计系统。
 abstract final class AppColors {
-  static const background = Color(0xFF111315);
-  static const surface = Color(0xFF1D2023);
-  static const selected = Color(0xFF2A2F33);
-  static const pressed = Color(0xFF3D4449);
-  static const text = Color(0xFFF1F3F4);
-  static const textSecondary = Color(0xFFA3AAAF);
+  static const background = Color(0xFF0D091A);
+  static const surface = Color(0xFF1B1430);
+  static const selected = Color(0xFF2A2143);
+  static const pressed = Color(0xFF3A2F5A);
+  static const text = Color(0xFFF4F0FC);
+  static const textSecondary = Color(0xFFA79FBD);
   static const disabled = Color(0xFF6B7278);
-  static const accent = Color(0xFF7FD6C2);
-  static const accentPressed = Color(0xFF62BBA7);
-  static const onAccent = Color(0xFF0E1F1B);
+  static const accent = Color(0xFFB596FA);
+  static const accentPressed = Color(0xFFA07CF3);
+  static const onAccent = Color(0xFF1C1033);
   static const danger = Color(0xFFFF8F85);
   static const dangerOnGlass = Color(0xFFFFB3AB);
   static const onDanger = Color(0xFF2B0B08);
   static const scrim = Color(0x8C000000);
 
   /// 弹窗玻璃上的说明文字
-  static const textOnGlass = Color(0xFFC3C9CD);
+  static const textOnGlass = Color(0xFFCDC2E6);
   static const secondaryButton = Color(0x24FFFFFF);
   static const coverBorder = Color(0x24FFFFFF);
-  static const progressTrack = Color(0xFF2E3337);
+  static const progressTrack = Color(0xFF2A2143);
 }
 
 abstract final class AppSpace {

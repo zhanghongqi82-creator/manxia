@@ -68,6 +68,17 @@ class FakeLibrary implements Library {
   dynamic noSuchMethod(Invocation i) => super.noSuchMethod(i);
 }
 
+/// 书架下半部分的格子。同一本书可能也在上面的舞台上。
+Finder inGrid(String text) =>
+    find.descendant(of: find.byType(SliverGrid, skipOffstage: false), matching: find.text(text, skipOffstage: false));
+
+/// 上半屏是舞台，格子要往下滑才看得到。
+Future<void> reach(WidgetTester t, String text) async {
+  await t.scrollUntilVisible(inGrid(text), 120, scrollable: find.byType(Scrollable).first);
+  await t.ensureVisible(inGrid(text));
+  await t.pump();
+}
+
 void main() {
   for (final (size, scale) in [(const Size(390, 844), 1.0), (const Size(375, 667), 1.0), (const Size(390, 844), 1.5)]) {
     testWidgets('书架 ${size.width.round()}×${size.height.round()}，字体 $scale 倍，不溢出', (t) async {
@@ -104,7 +115,8 @@ void main() {
       ]);
       await t.pump();
       for (final s in ['第 3 / 28 章', '第 5 / 100 页', '已看完', '未看', '文件缺失']) {
-        expect(find.text(s, skipOffstage: false), findsOneWidget, reason: s);
+        await reach(t, s);
+        expect(inGrid(s), findsOneWidget, reason: s);
       }
       expect(t.takeException(), isNull);
     });
@@ -166,7 +178,8 @@ void main() {
       ));
       await t.pump();
 
-      await t.longPress(find.text('绍宋'));
+      await reach(t, '绍宋');
+      await t.longPress(inGrid('绍宋'));
       await t.pumpAndSettle();
       expect(find.text('第 3 / 28 章 · 1.2 GB'), findsOneWidget);
       expect(find.text('目录'), findsOneWidget);
@@ -187,7 +200,8 @@ void main() {
       await t.pumpAndSettle();
       expect(library.renamed, ['新名字']);
 
-      await t.longPress(find.text('绍宋'));
+      await reach(t, '绍宋');
+      await t.longPress(inGrid('绍宋'));
       await t.pumpAndSettle();
       await t.tap(find.text('移除'));
       await t.pumpAndSettle();
@@ -196,7 +210,8 @@ void main() {
       await t.pumpAndSettle();
       expect(library.removed, isEmpty);
 
-      await t.tap(find.text('缺'));
+      await reach(t, '缺');
+      await t.tap(inGrid('缺'));
       await t.pumpAndSettle();
       expect(find.text('找不到《缺》的文件'), findsOneWidget);
       expect(find.text('重新导入同一个压缩包，可以接着第 5 页看。'), findsOneWidget);
@@ -237,7 +252,7 @@ void main() {
     List<String> shown() {
       final cards = [
         for (final b in all)
-          if (find.text(b.title).evaluate().isNotEmpty) (b.title, t.getTopLeft(find.text(b.title))),
+          if (inGrid(b.title).evaluate().isNotEmpty) (b.title, t.getTopLeft(inGrid(b.title))),
       ]..sort((a, b) => a.$2.dy != b.$2.dy ? a.$2.dy.compareTo(b.$2.dy) : a.$2.dx.compareTo(b.$2.dx));
       return [for (final c in cards) c.$1];
     }
@@ -291,7 +306,7 @@ void main() {
     // 打开面板再关掉，键盘不会弹回来，内容还在
     await t.enterText(find.byType(TextField), 'one');
     await t.pumpAndSettle();
-    await t.longPress(find.text('one punch'));
+    await t.longPress(inGrid('one punch'));
     await t.pumpAndSettle();
     await t.tapAt(const Offset(200, 5));
     await t.pumpAndSettle();

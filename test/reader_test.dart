@@ -6,6 +6,7 @@ import 'package:comic_reader/data/library.dart';
 import 'package:comic_reader/pages/reader/reader_menu.dart';
 import 'package:comic_reader/pages/reader/reader_page.dart';
 import 'package:comic_reader/pages/reader/scroll_view.dart';
+import 'package:comic_reader/pages/reader/thumb_strip.dart';
 import 'package:comic_reader/platform/screen.dart';
 import 'package:comic_reader/ui/controls.dart';
 import 'package:comic_reader/ui/glass.dart';
@@ -314,7 +315,10 @@ void main() {
     await r.settle();
     expect(find.text('已改为上下滚动'), findsOneWidget);
     expect(find.text('第20话'), findsOneWidget);
-    expect(find.text('3'), findsNWidgets(2)); // 第 3 页，共 3 页
+    expect(
+      find.byWidgetPredicate((w) => w is Semantics && w.properties.value == '第 3 页，共 3 页'),
+      findsOneWidget,
+    );
     var b = await r.stored();
     expect((b.scroll, b.chapter, b.page), (true, 19, 2));
 
@@ -351,10 +355,10 @@ void main() {
     final r = await Reader.start(t, [for (var i = 1; i <= 3; i++) f('$i.png', data: png)]);
     await r.open();
     expect(r.screen.value, null); // 默认跟随系统
-    expect(find.byType(PageSlider), findsOneWidget);
+    expect(find.byType(ThumbStrip), findsOneWidget);
     await t.tap(find.byTooltip('亮度'));
     await r.settle();
-    expect(find.byType(PageSlider), findsNothing);
+    expect(find.byType(ThumbStrip), findsNothing);
     expect(t.widget<GlassSlider>(find.byType(GlassSlider)).value, .4); // 手机现在的亮度
     final bar = t.getRect(find.byType(GlassSlider));
     final g = await t.startGesture(bar.center);
@@ -371,7 +375,7 @@ void main() {
 
     await r.tap(middle); // 收起再打开，先显示页码
     await r.tap(middle);
-    expect(find.byType(PageSlider), findsOneWidget);
+    expect(find.byType(ThumbStrip), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     expect(r.screen.value, null);
     await r.open();

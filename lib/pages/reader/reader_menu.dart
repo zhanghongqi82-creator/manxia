@@ -6,6 +6,7 @@ import '../../ui/controls.dart';
 import '../../ui/glass.dart';
 import '../../ui/icons.dart';
 import '../../ui/tokens.dart';
+import 'thumb_strip.dart';
 
 /// 底部菜单离屏幕底边多远。安卓用三个按键导航时，按键很高，要整个让开；
 /// 手势导航的横条很细，按设计稿离底边 28 即可。
@@ -71,10 +72,13 @@ class ReaderMenu extends StatefulWidget {
     required this.followPhone,
     required this.onBrightnessOpen,
     required this.onBrightness,
+    this.thumbs,
     this.tone = GlassTone.auto,
     this.shade = const Color(0xFF000000),
     super.key,
   });
+  /// 本章的缩略图；空就用滑块，小说是这样。
+  final ThumbLoader? thumbs;
   final bool visible;
   final String title;
   final ReaderInfo? info;
@@ -126,7 +130,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
     _bottom = max(_bottom, MediaQuery.viewPaddingOf(context).bottom);
     if (!_mounted) return const SizedBox.shrink();
     final info = widget.info;
-    return MediaQuery.withClampedTextScaling(
+    final menu = MediaQuery.withClampedTextScaling(
       maxScaleFactor: 1.3, // 再大，四个按钮的字在小屏上就放不进一行
       child: IgnorePointer(
         ignoring: !widget.visible,
@@ -154,7 +158,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
                     left: AppSpace.l,
                     right: AppSpace.l,
                     bottom: readerMenuBottom(_bottom),
-                    child: _group(
+                    child: widget.thumbs != null && !_light ? _panel(info, widget.thumbs!) : _group(
                       Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -173,7 +177,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
                     offset: const Offset(0, -22),
                     child: AppGlass(
                       radius: 24,
-                      tone: widget.tone,
+                      tone: _tone,
                       padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(minHeight: AppSpace.touch),
@@ -191,10 +195,15 @@ class _ReaderMenuState extends State<ReaderMenu> {
         ),
       ),
     );
+    // 漫画的菜单不用玻璃：每帧算折射会让拖进度掉帧（DD-029）
+    return widget.thumbs == null ? menu : GlassLevelScope(level: GlassLevel.solid, child: menu);
   }
 
+  /// 漫画的菜单固定深色，不跟着画面变。
+  GlassTone get _tone => widget.thumbs == null ? widget.tone : GlassTone.dark;
+
   /// 指定了明暗就不用看背后的画面。
-  Widget _group(Widget child) => widget.tone == GlassTone.auto ? GlassGroup(child: child) : child;
+  Widget _group(Widget child) => _tone == GlassTone.auto ? GlassGroup(child: child) : child;
 
   Widget _shade() => IgnorePointer(
     child: Container(
@@ -215,7 +224,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
       AppGlassIconButton(
         icon: const AppIcon(AppIcons.back),
         label: '返回书架',
-        tone: widget.tone,
+        tone: _tone,
         onTap: () => Navigator.maybePop(context),
       ),
       const SizedBox(width: AppSpace.m),
@@ -224,7 +233,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
          alignment: Alignment.centerLeft,
          child: AppGlass(
           radius: 24,
-          tone: widget.tone,
+          tone: _tone,
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
           child: ConstrainedBox(
             constraints: const BoxConstraints(minHeight: AppSpace.touch, maxWidth: 240),
@@ -246,7 +255,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
         AppGlassIconButton(
           icon: AppIcon(widget.bookmarked ? AppIcons.bookmarked : AppIcons.bookmark),
           label: widget.bookmarked ? '取消书签' : '加书签',
-          tone: widget.tone,
+          tone: _tone,
           onTap: widget.onBookmark,
         ),
         const SizedBox(width: AppSpace.m),
@@ -265,7 +274,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
       return AppGlassIconButton(
         icon: const AppIcon(AppIcons.brightness),
         label: '亮度',
-        tone: widget.tone,
+        tone: _tone,
         onTap: toggle,
       );
     }
@@ -286,9 +295,29 @@ class _ReaderMenuState extends State<ReaderMenu> {
     );
   }
 
+  /// 缩略图条和四个按钮在同一块紫色面板里（12-07）。
+  Widget _panel(ReaderInfo info, ThumbLoader thumbs) => DefaultTextStyle.merge(
+    style: const TextStyle(color: AppColors.text),
+    child: Container(
+      padding: const EdgeInsets.fromLTRB(AppSpace.xs, AppSpace.s, AppSpace.xs, AppSpace.s),
+      decoration: BoxDecoration(color: const Color(0xF0241646), borderRadius: BorderRadius.circular(30)),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.m),
+            child: ThumbStrip(loader: thumbs, page: info.page, onTouch: widget.onTouch, onSeek: widget.onSeek),
+          ),
+          const SizedBox(height: AppSpace.xs),
+          _actionRow(info),
+        ],
+      ),
+    ),
+  );
+
   Widget _lightBar() => AppGlass(
     radius: 25,
-    tone: widget.tone,
+    tone: _tone,
     padding: const EdgeInsets.only(left: AppSpace.xl, right: AppSpace.s),
     child: Row(
       children: [
@@ -351,7 +380,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
 
   Widget _progress(ReaderInfo info) => AppGlass(
     radius: 25,
-    tone: widget.tone,
+    tone: _tone,
     padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
     child: Row(
       children: [
@@ -380,7 +409,14 @@ class _ReaderMenuState extends State<ReaderMenu> {
     ),
   );
 
-  Widget _actions(ReaderInfo info) {
+  Widget _actions(ReaderInfo info) => AppGlass(
+    radius: 33,
+    tone: _tone,
+    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s, vertical: AppSpace.xs),
+    child: _actionRow(info),
+  );
+
+  Widget _actionRow(ReaderInfo info) {
     Widget item(AppIcons icon, String text, VoidCallback? onTap) => Expanded(
       child: Semantics(
         button: true,
@@ -406,11 +442,7 @@ class _ReaderMenuState extends State<ReaderMenu> {
       ),
     );
     VoidCallback? to(int? chapter) => chapter == null ? null : () => widget.onChapter(chapter);
-    return AppGlass(
-      radius: 33,
-      tone: widget.tone,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s, vertical: AppSpace.xs),
-      child: Row(
+    return Row(
         children: [
           if (!info.single) ...[
             item(AppIcons.previousChapter, '上一章', to(info.previous)),
@@ -423,7 +455,6 @@ class _ReaderMenuState extends State<ReaderMenu> {
             info.scroll ? item(AppIcons.scroll, '上下滚动', widget.onMode) : item(AppIcons.paged, '左右翻页', widget.onMode),
           if (!info.single) item(AppIcons.nextChapter, '下一章', to(info.next)),
         ],
-      ),
     );
   }
 }

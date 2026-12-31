@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:comic_reader/comic/comic_file.dart';
 import 'package:comic_reader/comic/page_map.dart';
@@ -234,7 +235,7 @@ void main() {
   });
 
   test('转换到一半取消，后面的照常导入', () async {
-    final big = rar5([for (var i = 0; i < 300; i++) RarItem(utf8.encode('$i.jpg'), List.filled(1 << 20, i & 255))]);
+    final big = rar5([for (var i = 0; i < 300; i++) RarItem(utf8.encode('$i.jpg'), Uint8List(1 << 20)..fillRange(0, 1 << 20, i & 255))]);
     importer().addAll([await make('大.rar', big), await make('小.rar', rar())]);
     while (!container.read(importerProvider).tasks.any((t) => t.converting)) {
       await Future<void>.delayed(const Duration(milliseconds: 1));

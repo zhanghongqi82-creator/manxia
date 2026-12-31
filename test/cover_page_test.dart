@@ -84,7 +84,7 @@ void main() {
     await r.settle();
 
     Future<void> openSources() async {
-      await t.longPress(find.text('试'));
+      await t.longPress(find.text('试').last); // 第一个是舞台上的书名
       await r.settle();
       await t.tap(find.text('更换封面'));
       await r.settle();
@@ -150,7 +150,7 @@ void main() {
     phone(t);
     final (r, files) = await startShelf(t, [f('1.png', data: png)]);
     Future<void> album() async {
-      await t.longPress(find.text('试'));
+      await t.longPress(find.text('试').last); // 第一个是舞台上的书名
       await r.settle();
       await t.tap(find.text('更换封面'));
       await r.settle();

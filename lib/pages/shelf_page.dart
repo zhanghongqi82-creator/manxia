@@ -14,11 +14,13 @@ import '../ui/glass.dart';
 import '../ui/icons.dart';
 import '../ui/tokens.dart';
 import 'cover_page.dart';
+import 'open_book.dart';
 import 'reader/chapter_panel.dart';
 import 'reader/novel_page.dart' show novelChapters;
 import 'reader/reader_page.dart';
 import 'settings_page.dart';
 import 'shelf_sheets.dart';
+import 'stage.dart';
 
 /// 书架，Figma 05 分区。
 class ShelfPage extends ConsumerStatefulWidget {
@@ -178,7 +180,7 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
         final current = book.started && !book.finished ? book.chapter : null;
         final chapter = await showChapters(context, chapters, current);
         // 选正在看的那一章，就接着上次的位置看
-        if (chapter != null) await _read(book, chapter == current ? null : chapter);
+        if (chapter != null) await _read(book, chapter: chapter == current ? null : chapter);
       case ChaptersFailed(:final problem):
         await _cannotOpen(book, problem.text);
       case RenameBook():
@@ -257,14 +259,52 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
     _then(() => ref.read(libraryProvider).isMissing(book) ? _missing(book) : _actions(book));
   }
 
-  void _open(Book book) => _then(() => ref.read(libraryProvider).isMissing(book) ? _missing(book) : _read(book));
+  void _open(Book book, [Rect? from]) =>
+      _then(() => ref.read(libraryProvider).isMissing(book) ? _missing(book) : _read(book, from: from));
 
   Future<void> _cannotOpen(Book book, String reason) =>
       showNotice(context, title: '打不开《${book.title}》', message: reason);
 
-  Future<void> _read(Book book, [int? chapter]) async {
-    if (!mounted) return;
-    final error = await Navigator.push(context, ReaderRoute(book, chapter: chapter));
+  /// 舞台滑走以后，顶栏下面才要渐暗。
+  var _away = false;
+
+  final _stage = GlobalKey<StageState>();
+  int? _flying;
+
+  /// [from] 是点的那本书在屏幕上的位置；没有就从舞台上找，再没有就用普通的切换。
+  Future<void> _read(Book book, {int? chapter, Rect? from}) async {
+    if (!mounted || _flying != null) return;
+    final stage = _stage.currentState;
+    final start = from ?? stage?.coverRect(book.id);
+    final Route<String> route;
+    if (start == null) {
+      route = ReaderRoute(book, chapter: chapter);
+    } else {
+      final fly = OpenBookRoute(
+        book,
+        chapter: chapter,
+        cover: BookCover(book, file: ref.read(libraryProvider).coverOf(book)),
+        from: start,
+        back: () {
+          _stage.currentState?.show(book.id);
+          return _stage.currentState?.coverRect(book.id) ?? from;
+        },
+      );
+      route = fly;
+      setState(() => _flying = book.id);
+      stage?.hideMonster(true);
+      void landed() {
+        if (!mounted || _flying != book.id) return;
+        setState(() => _flying = null);
+        _stage.currentState
+          ?..show(book.id)
+          ..hideMonster(false);
+      }
+
+      fly.onLanded = landed;
+      fly.completed.whenComplete(landed); // 没走完动画就被移除时
+    }
+    final error = await Navigator.push(context, route);
     if (mounted && error != null) await _cannotOpen(book, error);
   }
 
@@ -289,9 +329,16 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
     final tasks = ref.watch(importerProvider.select((s) => s.tasks));
     final empty = books != null && books.isEmpty && tasks.isEmpty;
     final top = MediaQuery.paddingOf(context).top;
+    final staged = books != null && stageBooks(books, ref.read(libraryProvider).isMissing).isNotEmpty;
     return Scaffold(
-      body: Stack(
-        children: [
+      body: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) {
+          final away = n.metrics.axis == Axis.vertical && n.metrics.pixels > 160;
+          if (n.depth == 0 && away != _away) setState(() => _away = away);
+          return false;
+        },
+        child: Stack(
+          children: [
           if (empty)
             _EmptyShelf(onImport: _import)
           else
@@ -299,8 +346,21 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
               valueListenable: _query,
               builder: (_, query, _) {
                 final (word, found) = _search(sorted ?? const [], tools ? query : TextEditingValue.empty);
+                final library = ref.read(libraryProvider);
+                final big = word.isEmpty ? stageBooks(books ?? const [], library.isMissing) : const <Book>[];
                 return _Grid(
                   top: top,
+                  flying: _flying,
+                  stage: big.isEmpty
+                      ? null
+                      : Stage(
+                          key: _stage,
+                          books: big,
+                          flying: _flying,
+                          coverOf: library.coverOf,
+                          onOpen: _open,
+                          onLongPress: _longPress,
+                        ),
                   tools: !tools
                       ? null
                       : Row(
@@ -329,20 +389,26 @@ class _ShelfPageState extends ConsumerState<ShelfPage> {
                 );
               },
             ),
-          _TopBar(
-            top: top,
-            empty: empty,
-            onImport: _import,
-            onSettings: () => _then(_settings),
-          ),
-        ],
+            ValueListenableBuilder(
+              valueListenable: _query,
+              builder: (_, query, _) => _TopBar(
+                top: top,
+                shade: _away || !staged || query.text.trim().isNotEmpty,
+                empty: empty,
+                onImport: _import,
+                onSettings: () => _then(_settings),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 }
 
 class _TopBar extends StatelessWidget {
-  const _TopBar({required this.top, required this.empty, required this.onImport, required this.onSettings});
+  const _TopBar({required this.shade, required this.top, required this.empty, required this.onImport, required this.onSettings});
+  final bool shade;
   final double top;
   final bool empty;
   final VoidCallback onImport, onSettings;
@@ -359,8 +425,7 @@ class _TopBar extends StatelessWidget {
       ],
     );
     const padding = EdgeInsets.only(left: AppSpace.l, right: AppSpace.xl);
-    return TopShade(
-      child: Padding(
+    final bar = Padding(
         padding: EdgeInsets.fromLTRB(AppSpace.page, top + AppSpace.s, AppSpace.l, AppSpace.xxl),
         child: Row(
           children: [
@@ -405,8 +470,8 @@ class _TopBar extends StatelessWidget {
             ),
           ],
         ),
-      ),
-    );
+      );
+    return shade ? TopShade(child: bar) : bar;
   }
 }
 
@@ -449,6 +514,8 @@ class _EmptyShelf extends StatelessWidget {
 class _Grid extends ConsumerWidget {
   const _Grid({
     required this.top,
+    required this.stage,
+    required this.flying,
     required this.tools,
     required this.filter,
     required this.word,
@@ -458,6 +525,12 @@ class _Grid extends ConsumerWidget {
     required this.onLongPress,
   });
   final double top;
+
+  /// 上半屏的大书；空表示不显示。
+  final Widget? stage;
+
+  /// 正在飞出去看的那本，原位置先空着。
+  final int? flying;
 
   /// 搜索和排序，跟封面一起滚走；空表示不显示。
   final Widget? tools;
@@ -469,7 +542,8 @@ class _Grid extends ConsumerWidget {
   final String word;
   final List<ImportTask> tasks;
   final List<Book> books;
-  final ValueChanged<Book> onOpen, onLongPress;
+  final void Function(Book, [Rect?]) onOpen;
+  final ValueChanged<Book> onLongPress;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -493,7 +567,8 @@ class _Grid extends ConsumerWidget {
           b,
           missing: library.isMissing(b),
           cover: library.coverOf(b),
-          onTap: () => onOpen(b),
+          hidden: b.id == flying,
+          onTap: (from) => onOpen(b, from),
           onLongPress: () => onLongPress(b),
           key: ValueKey(b.id),
         );
@@ -502,7 +577,11 @@ class _Grid extends ConsumerWidget {
     return CustomScrollView(
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
-        SliverToBoxAdapter(child: SizedBox(height: top + 76)),
+        SliverToBoxAdapter(
+          child: stage == null
+              ? SizedBox(height: top + 76)
+              : Padding(padding: const EdgeInsets.only(bottom: AppSpace.l), child: stage),
+        ),
         if (tools != null)
           SliverPadding(
             padding: EdgeInsets.fromLTRB(AppSpace.page, 0, AppSpace.page, filter == null ? AppSpace.xl : AppSpace.s),
@@ -611,14 +690,19 @@ class _BookCard extends StatelessWidget {
     this.book, {
     required this.missing,
     required this.cover,
+    required this.hidden,
     required this.onTap,
     required this.onLongPress,
     super.key,
   });
+  final bool hidden;
+
+  /// 带上封面在屏幕上的位置。
+  final ValueChanged<Rect> onTap;
   final Book book;
   final bool missing;
   final String cover;
-  final VoidCallback onTap, onLongPress;
+  final VoidCallback onLongPress;
 
   String get _status {
     if (missing) return '文件缺失';
@@ -628,15 +712,20 @@ class _BookCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final image = BookCover(book, file: cover);
+    void tap() {
+      final box = context.findRenderObject()! as RenderBox;
+      onTap(box.localToGlobal(Offset.zero) & Size(box.size.width, box.size.width * 4 / 3));
+    }
+
     return Semantics(
       button: true,
       label: '${book.title}，$_status',
       excludeSemantics: true,
-      onTap: onTap,
+      onTap: tap,
       onLongPress: onLongPress,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: onTap,
+        onTap: tap,
         onLongPress: onLongPress,
         child: _Card(
           title: book.title,
@@ -646,7 +735,10 @@ class _BookCard extends StatelessWidget {
           cover: Stack(
             fit: StackFit.expand,
             children: [
-              missing ? Opacity(opacity: .4, child: image) : image,
+              Visibility.maintain(
+                visible: !hidden,
+                child: missing ? Opacity(opacity: .4, child: image) : image,
+              ),
               if (missing)
                 Center(
                   child: Container(

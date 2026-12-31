@@ -136,7 +136,7 @@ void main() {
       await shot(t, '01书架');
 
       await show(t, const ShelfPage());
-      await t.longPress(find.bySemanticsLabel(RegExp('^$longName')));
+      await t.longPress(find.bySemanticsLabel(RegExp('^$longName')).first);
       await t.pumpAndSettle();
       await shot(t, '02长按');
       await t.ensureVisible(find.text('重命名'));
@@ -155,7 +155,7 @@ void main() {
       await t.tap(find.text('取消'));
       await t.pumpAndSettle();
 
-      await t.longPress(find.bySemanticsLabel(RegExp('^$longName')));
+      await t.longPress(find.bySemanticsLabel(RegExp('^$longName')).first);
       await t.pumpAndSettle();
       await t.ensureVisible(find.text('移除'));
       await t.pumpAndSettle();
@@ -258,6 +258,7 @@ void main() {
       setUpView(t);
       await show(t, const ShelfPage(), novels: 4);
       await shot(t, '50筛选');
+      await t.scrollUntilVisible(find.text('小说'), 80, scrollable: find.byType(Scrollable).first);
       await t.tap(find.text('小说'));
       await t.pumpAndSettle();
       await shot(t, '51只看小说');

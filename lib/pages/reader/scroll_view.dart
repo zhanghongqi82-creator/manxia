@@ -29,8 +29,12 @@ class ComicScrollView extends StatefulWidget {
     required this.locked,
     required this.onMove,
     required this.onStop,
+    this.preview,
     super.key,
   });
+
+  /// 还没读好时先垫一张小图，跳页才不会黑一下；没有就空。
+  final ui.Image? Function(int page)? preview;
   final ComicWorker comic;
   final PageMap map;
   final ScrollSpot start;
@@ -351,7 +355,18 @@ class ComicScrollViewState extends State<ComicScrollView> {
       _view = box.biggest;
       if (_controller == null) {
         if (_last == null) unawaited(_fill());
-        return const Delayed(child: LoadingPage());
+        final small = widget.start.offset == 0 ? widget.preview?.call(widget.start.page) : null;
+        if (small == null) return const Delayed(child: LoadingPage());
+        return ClipRect(
+          child: SizedBox.expand(
+            child: RawImage(
+              image: small,
+              fit: BoxFit.fitWidth,
+              alignment: Alignment.topCenter,
+              filterQuality: FilterQuality.medium,
+            ),
+          ),
+        );
       }
       final width = _view.width * _zoom.scale;
       return ClipRect(
@@ -457,9 +472,11 @@ class _PartImageState extends State<_PartImage> {
           ? BrokenPage(failedAgain: _failedAgain, onReload: _load)
           : const ColoredBox(color: AppColors.surface);
     }
-    if (_image == null) return const LoadingPage();
+    final p = widget.part;
+    final image = _image ?? (p.strip == null ? widget.owner.widget.preview?.call(p.page) : null);
+    if (image == null) return const LoadingPage();
     return RawImage(
-      image: _image,
+      image: image,
       fit: widget.part.size == null ? BoxFit.contain : BoxFit.fill,
       filterQuality: FilterQuality.medium,
     );

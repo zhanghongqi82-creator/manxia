@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/library.dart';
+import 'frames.dart';
 import 'pages/shelf_page.dart';
 import 'ui/controls.dart';
 import 'ui/glass.dart';
@@ -21,6 +22,7 @@ Future<void> main() async {
     yield LicenseEntryWithLineBreaks(const ['liblzma'], await rootBundle.loadString('assets/licenses/liblzma.txt'));
   });
   await initGlass();
+  if (const bool.fromEnvironment('FRAMES')) logFrames();
   await _start();
 }
 
